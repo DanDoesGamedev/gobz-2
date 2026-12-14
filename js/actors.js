@@ -63,11 +63,17 @@ export function enemyChooser(world, row, getPlayer) {
   return g => {
     const pl = getPlayer();
     const p = { ...pl, dist: Math.hypot(pl.x - g.x, pl.y - g.y) };
-    const target = BEHAVIOURS[row.behaviour](g, row, p);
+    const flee = pl.power > 0 && p.dist <= 12; // powered-up player: enemies panic
+    const target = flee ? 'flee' : BEHAVIOURS[row.behaviour](g, row, p);
     if (target === 'idle') return null;
     let opts = Object.keys(DIRS).filter(d => canGo(world, g.x, g.y, d) && d !== OPPOSITE[g.dir]);
     if (!opts.length) opts = Object.keys(DIRS).filter(d => canGo(world, g.x, g.y, d));
     if (!opts.length) return null;
+    if (target === 'flee') {
+      let far = opts[0], farD = -1;
+      for (const d of opts) { const dd = (g.x + DIRS[d][0] - pl.x) ** 2 + (g.y + DIRS[d][1] - pl.y) ** 2; if (dd > farD) { farD = dd; far = d; } }
+      return far;
+    }
     if (!target) return opts[Math.floor(Math.random() * opts.length)];
     let best = opts[0], bestD = Infinity;
     for (const d of opts) {

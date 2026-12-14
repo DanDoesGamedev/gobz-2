@@ -27,7 +27,7 @@ const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const $ = id => document.getElementById(id);
 
-const game = { screen: 'title', world: null, player: null, input: { want: null }, dashing: false, score: 0, depth: 0, seed: 0, level: 1, xp: 0, pips: 0, rerolls: 0, perks: [], pending: 0, offer: [], hp: 0, invuln: 0, enemies: [], parts: [], shake: 0, kills: 0, best: Number(localStorage.getItem('gobz:best')) || 0, cam: { x: 0, y: 0 } };
+const game = { screen: 'title', world: null, player: null, input: { want: null }, dashing: false, score: 0, depth: 0, seed: 0, level: 1, xp: 0, pips: 0, rerolls: 0, perks: [], pending: 0, offer: [], hp: 0, invuln: 0, pickups: [], power: 0, enemies: [], parts: [], shake: 0, kills: 0, best: Number(localStorage.getItem('gobz:best')) || 0, cam: { x: 0, y: 0 } };
 window.gobz = game; // for tests
 
 function newRun() {
@@ -38,7 +38,7 @@ function newRun() {
   game.player.moving = false;
   game.input.want = null;
   Object.assign(game, { score: 0, depth: 0, dashing: false, level: 1, xp: 0, pips: 0, rerolls: tunables.rerolls, perks: [], pending: 0, offer: [] });
-  Object.assign(game, { hp: tunables.maxHp, invuln: 0, enemies: [], parts: [], shake: 0, kills: 0 });
+  Object.assign(game, { hp: tunables.maxHp, invuln: 0, pickups: [], power: 0, enemies: [], parts: [], shake: 0, kills: 0 });
   game.world.onLoad = spawnEnemies;
   game.world.onUnload = c => { game.enemies = game.enemies.filter(e => e.chunk !== c.cx + ',' + c.cy); };
   game.world.around(3, 3, tunables.loadRadius, tunables.keepRadius);
@@ -60,8 +60,21 @@ function spawnEnemies(c) {
     e.hitCd = 0;
     e.chunk = c.cx + ',' + c.cy;
     e.speed = row.speed * Math.min(tunables.enemyRingSpeedMax, 1 + tunables.enemyRingSpeed * c.ring);
-    e.choose = enemyChooser(game.world, row, () => ({ x: game.player.x, y: game.player.y, dir: game.player.dir }));
+    e.choose = enemyChooser(game.world, row, () => ({ x: game.player.x, y: game.player.y, dir: game.player.dir, power: game.power }));
     game.enemies.push(e);
+  }
+}
+
+const PICK = { heart: { color: '#f43f5e', glyph: '♥' }, power: { color: '#facc15', glyph: '⚡' } };
+function spawnPickup(type) {
+  const { world, player, cam } = game, cx = Math.floor(player.x / 7), cy = Math.floor(player.y / 7);
+  const halfW = canvas.width / cell / 2 + 1, halfH = canvas.height / cell / 2 + 1;
+  for (let tries = 0; tries < 30; tries++) {
+    const c = world.chunk(cx + Math.floor(Math.random() * 5) - 2, cy + Math.floor(Math.random() * 5) - 2);
+    const t = c.floor[Math.floor(Math.random() * c.floor.length)];
+    const d = Math.hypot(t.x - player.x, t.y - player.y);
+    const offscreen = Math.abs(t.x - cam.x) > halfW || Math.abs(t.y - cam.y) > halfH;
+    if (d >= tunables.pickupMinDist && d <= tunables.pickupMaxDist && offscreen) { game.pickups.push({ x: t.x, y: t.y, type }); return; }
   }
 }
 
@@ -117,6 +130,8 @@ function gainPip() {
   game.pips++;
   if (game.pips % tunables.rerollEvery === 0) game.rerolls++;
   audio.sfx('pip');
+  if (game.pips % tunables.heartEvery === 0) spawnPickup('heart');
+  if (game.pips % tunables.powerEvery === 0) spawnPickup('power');
   game.xp += tunables.pipXp * stat('xpMul');
   while (game.xp >= xpNeeded(game.level)) { game.xp -= xpNeeded(game.level); game.level++; game.pending++; }
 }
@@ -227,6 +242,15 @@ function update(dt) {
     if (Math.hypot(e.x - player.x, e.y - player.y) > tunables.activeTiles) continue;
     advance(e, e.speed * dt, e.choose);
   }
+  game.power = Math.max(0, game.power - dt);
+  for (let i = game.pickups.length - 1; i >= 0; i--) {
+    const k = game.pickups[i];
+    if (Math.hypot(k.x - pp.x, k.y - pp.y) < 0.7) {
+      game.pickups.splice(i, 1); audio.sfx('pickup');
+      if (k.type === 'heart') game.hp = Math.min(stat('maxHp'), game.hp + 1); else game.power = tunables.powerTime;
+      hud();
+    } else if (Math.hypot(k.x - pp.x, k.y - pp.y) > 60) game.pickups.splice(i, 1);
+  }
   const halfW = canvas.width / cell / 2 + 0.5, halfH = canvas.height / cell / 2 + 0.5;
   for (const e of game.enemies) {
     if (Math.abs(e.x - game.cam.x) < halfW && Math.abs(e.y - game.cam.y) < halfH) {
@@ -238,7 +262,8 @@ function update(dt) {
     const e = game.enemies[i], ep = actorPos(e);
     e.hitCd = Math.max(0, e.hitCd - dt);
     if (Math.hypot(ep.x - pp.x, ep.y - pp.y) >= tunables.hitRadius) continue;
-    if (game.dashing) { // dashing is the attack: it damages, you take nothing
+    if (game.power > 0) { killEnemy(i, ep); audio.sfx('kill'); } // powered up: eat them
+    else if (game.dashing) { // dashing is the attack: it damages, you take nothing
       if (e.hitCd > 0) continue;
       e.hp -= stat('dashDamage'); e.hitCd = tunables.hitCooldown;
       burst(ep.x, ep.y, e.row.color, 6); audio.sfx('kill');
@@ -302,12 +327,26 @@ function draw() {
     for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(ex + ed[0] * cell * 0.12 + s * cell * 0.13 * Math.abs(ed[1]), ey + ed[1] * cell * 0.12 + s * cell * 0.13 * Math.abs(ed[0]) - cell * 0.04, cell * 0.07, 0, 7); ctx.fill(); }
   }
   for (const q of game.parts) { ctx.globalAlpha = Math.max(0, q.life * 2); ctx.fillStyle = q.color; ctx.fillRect(ox + (q.x + 0.5) * cell - 2, oy + (q.y + 0.5) * cell - 2, 4, 4); }
+  const t = performance.now() / 1000;
+  for (const k of game.pickups) {
+    const kx = ox + (k.x + 0.5) * cell, ky = oy + (k.y + 0.5) * cell, def = PICK[k.type];
+    if (kx > -cell && ky > -cell && kx < canvas.width + cell && ky < canvas.height + cell) {
+      ctx.fillStyle = def.color; ctx.globalAlpha = 0.25; ctx.beginPath(); ctx.arc(kx, ky, cell * (0.55 + 0.08 * Math.sin(t * 5)), 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+      ctx.font = `${cell * 0.8}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(def.glyph, kx, ky + cell * 0.04);
+    } else { // edge indicator
+      const m = cell * 1.1, ax = Math.min(canvas.width - m, Math.max(m, kx)), ay = Math.min(canvas.height - m, Math.max(m, ky));
+      const ang = Math.atan2(ky - ay, kx - ax);
+      ctx.save(); ctx.translate(ax, ay); ctx.rotate(ang); ctx.fillStyle = def.color; ctx.globalAlpha = 0.6 + 0.4 * Math.sin(t * 6);
+      ctx.beginPath(); ctx.moveTo(cell * 0.5, 0); ctx.lineTo(-cell * 0.3, cell * 0.35); ctx.lineTo(-cell * 0.3, -cell * 0.35); ctx.fill(); ctx.restore(); ctx.globalAlpha = 1;
+    }
+  }
   const pp = actorPos(game.player), cx = ox + (pp.x + 0.5) * cell, cy = oy + (pp.y + 0.5) * cell, d = DIRS[game.player.dir];
   if (game.dashing) for (let i = 1; i <= 3; i++) {
     ctx.globalAlpha = 0.3 / i; ctx.fillStyle = tunables.dashColor;
     ctx.beginPath(); ctx.arc(cx - d[0] * i * cell * 0.45, cy - d[1] * i * cell * 0.45, cell * 0.4, 0, 7); ctx.fill();
   }
   ctx.globalAlpha = game.invuln > 0 && Math.floor(game.invuln * 12) % 2 ? 0.35 : 1;
+  if (game.power > 0) { ctx.strokeStyle = '#facc15'; ctx.lineWidth = Math.max(2, cell / 10); ctx.beginPath(); ctx.arc(cx, cy, cell * 0.62, -1.57, -1.57 + 6.28 * (game.power / tunables.powerTime)); ctx.stroke(); }
   ctx.fillStyle = game.dashing ? tunables.dashColor : tunables.player;
   ctx.beginPath(); ctx.arc(cx, cy, cell * 0.4, 0, 7); ctx.fill();
   ctx.fillStyle = '#070b18';

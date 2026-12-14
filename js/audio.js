@@ -50,6 +50,7 @@ export function createAudio() {
     kill(t) { tone(sfxBus, 'square', 300, t, 0.12, 0.35, 900); hiss(sfxBus, t, 0.1, 0.3); },
     levelup(t) { [0, 4, 7, 12, 16].forEach((n, i) => tone(sfxBus, 'square', mtof(72 + n), t + i * 0.07, 0.18, 0.3)); },
     pick(t) { tone(sfxBus, 'square', 660, t, 0.06, 0.3); tone(sfxBus, 'square', 990, t + 0.06, 0.1, 0.3); },
+    pickup(t) { [0, 7, 12].forEach((n, i) => tone(sfxBus, 'triangle', mtof(76 + n), t + i * 0.06, 0.15, 0.35)); },
     over(t) { [0, -3, -5, -8, -12].forEach((n, i) => tone(sfxBus, 'sawtooth', mtof(60 + n), t + i * 0.16, 0.3, 0.35, mtof(60 + n) * 0.9)); },
   };
   api.sfx = name => {

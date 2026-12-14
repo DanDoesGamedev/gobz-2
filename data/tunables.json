@@ -39,5 +39,10 @@
   "killXp": 4,
   "dashTurnLoss": 2,
   "dashDamage": 1,
-  "hitCooldown": 0.35
+  "hitCooldown": 0.35,
+  "heartEvery": 50,
+  "powerEvery": 75,
+  "powerTime": 5,
+  "pickupMinDist": 9,
+  "pickupMaxDist": 28
 }
