@@ -8,14 +8,15 @@
   "playerSpeed": 9,
   "dashAfter": 3,
   "dashMult": 1.7,
-  "ghostSpeed": 7.2,
   "swipePx": 24,
-  "hitRadius": 0.6,
-  "respawnPause": 0.9,
-  "lives": 3,
   "pipScore": 10,
-  "clearBonus": 100,
-  "ghostRamp": 0.06,
-  "ghostRampMax": 1.4,
-  "clearPause": 1.0
+  "viewTiles": 14,
+  "camLead": 2.2,
+  "camSmooth": 6,
+  "loopChance": 0.35,
+  "biomeSpan": 3,
+  "pipDensity": 0.5,
+  "loadRadius": 1,
+  "keepRadius": 3,
+  "depthBonus": 200
 }

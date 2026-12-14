@@ -9,3 +9,4 @@ Newest at the bottom. Never edit an old entry; add a new one that supersedes it.
 | 2026-12-14 | Controls: arrows/WASD + touch swipe (re-anchored per swipe). No on-screen d-pad | Simplest; tested at 390×844 touch | |
 | 2026-12-14 | Set live, v1.0: MVP (#2–#4) complete and tested at desktop + 390×844 touch. Kill-test (is the dash satisfying?) still needs a human playtest | User asked for live/1.0 once ready | |
 | 2026-12-14 | playerSpeed 6.5→9, dashMult 1.6→1.7, ghostSpeed 5.6→7.2 | Playtest feedback: "too slow". Camera lead moves to the scrolling-world issue (#11) | |
+| 2026-12-14 | Endless world from 7×7 chunks: 5×5 room templates (rotate/mirror), door mid-edge, spanning-tree-to-origin rule keeps it connected, extra loop doors by chance; biome = ring/3 mod 4. Fixed maze and ghosts removed; enemies return in #13 | Playtest feedback + original design doc (Drive: Gobz Puckmazer) asked for infinite generated levels with biomes | 2026-12-14 "One maze" scope in epic |
