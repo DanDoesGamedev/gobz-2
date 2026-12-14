@@ -1,0 +1,6 @@
+[
+  { "id": "sammy",  "name": "Standard Sammy", "color": "#facc15", "text": "Levels up faster",              "start": ["lucky"] },
+  { "id": "dasher", "name": "Dasher",         "color": "#fb923c", "text": "Hot Start + Smooth Turns",       "start": ["hotstart", "smooth"], "unlock": { "depth": 3 } },
+  { "id": "eyesac", "name": "Eyesac",         "color": "#38bdf8", "text": "Starts with Pip Shot",           "start": ["pipshot"],            "unlock": { "depth": 5 } },
+  { "id": "boomer", "name": "Boomer",         "color": "#f43f5e", "text": "Mines + a spare heart",          "start": ["mine", "heart"],      "unlock": { "kills": 60 } }
+]

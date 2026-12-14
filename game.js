@@ -5,7 +5,8 @@ import { createAudio } from './js/audio.js';
 import { makeActor, actorPos, advance, reverse, playerChooser, enemyChooser } from './js/actors.js';
 
 const load = f => fetch('data/' + f).then(r => r.json());
-const [tunables, rooms, biomes, perkRows, enemyRows] = await Promise.all([load('tunables.json'), load('rooms.json'), load('biomes.json'), load('perks.json'), load('enemies.json')]);
+const [tunables, rooms, biomes, perkRows, enemyRows, charRows] = await Promise.all([load('tunables.json'), load('rooms.json'), load('biomes.json'), load('perks.json'), load('enemies.json'), load('characters.json')]);
+const perkById = Object.fromEntries(perkRows.map(p => [p.id, p]));
 const bodyRows = await load('bodies.json');
 const bodyById = Object.fromEntries(bodyRows.map(b => [b.id, b]));
 const enemyById = Object.fromEntries(enemyRows.map(e => [e.id, e]));
@@ -23,6 +24,13 @@ function toast(text) {
   t.textContent = text; t.hidden = false;
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 2600);
 }
+// Meta progression, saved between runs
+const meta = Object.assign({ bestDepth: 0, totalKills: 0, runs: 0 }, JSON.parse(localStorage.getItem('gobz:meta') || '{}'));
+const saveMeta = () => localStorage.setItem('gobz:meta', JSON.stringify(meta));
+const unlocked = c => !c.unlock || (c.unlock.depth && meta.bestDepth >= c.unlock.depth) || (c.unlock.kills && meta.totalKills >= c.unlock.kills);
+const unlockText = c => c.unlock.depth ? `Reach depth ${c.unlock.depth}` : `${c.unlock.kills} kills in total`;
+let charId = localStorage.getItem('gobz:char') || 'sammy';
+const character = () => charRows.find(c => c.id === charId && unlocked(c)) || charRows[0];
 const audio = createAudio();
 window.gobzAudio = audio;
 const canvas = document.getElementById('game');
@@ -39,8 +47,9 @@ function newRun() {
   game.player = makeActor({ x: 3, y: 3 }, 'right');
   game.player.moving = false;
   game.input.want = null;
-  Object.assign(game, { score: 0, depth: 0, dashing: false, level: 1, xp: 0, pips: 0, rerolls: tunables.rerolls, perks: [], pending: 0, offer: [] });
-  Object.assign(game, { hp: tunables.maxHp, invuln: 0, pickups: [], power: 0, ammo: 0, shots: [], mines: [], rings: [], shotCd: 0, enemies: [], parts: [], shake: 0, kills: 0 });
+  const ch = character();
+  Object.assign(game, { char: ch, score: 0, depth: 0, dashing: false, level: 1, xp: 0, pips: 0, rerolls: tunables.rerolls, perks: ch.start.map(id => perkById[id]), pending: 0, offer: [] });
+  Object.assign(game, { hp: stat('maxHp'), invuln: 0, pickups: [], power: 0, ammo: 0, shots: [], mines: [], rings: [], shotCd: 0, enemies: [], parts: [], shake: 0, kills: 0 });
   game.world.onLoad = spawnEnemies;
   game.world.onUnload = c => { game.enemies = game.enemies.filter(e => e.chunk !== c.cx + ',' + c.cy); };
   game.world.around(3, 3, tunables.loadRadius, tunables.keepRadius);
@@ -142,6 +151,10 @@ function burst(x, y, color, n) {
 
 function gameOver() {
   game.screen = 'over';
+  const before = charRows.filter(unlocked).length;
+  meta.bestDepth = Math.max(meta.bestDepth, game.depth); meta.totalKills += game.kills; meta.runs++; saveMeta();
+  if (charRows.filter(unlocked).length > before) setTimeout(() => toast('New character unlocked!'), 600);
+  renderChars();
   audio.stopMusic(); audio.sfx('over');
   if (game.score > game.best) { game.best = game.score; localStorage.setItem('gobz:best', game.best); }
   $('finalScore').textContent = game.score;
@@ -418,7 +431,7 @@ function draw() {
   }
   ctx.globalAlpha = game.invuln > 0 && Math.floor(game.invuln * 12) % 2 ? 0.35 : 1;
   if (game.power > 0) { ctx.strokeStyle = '#facc15'; ctx.lineWidth = Math.max(2, cell / 10); ctx.beginPath(); ctx.arc(cx, cy, cell * 0.62, -1.57, -1.57 + 6.28 * (game.power / tunables.powerTime)); ctx.stroke(); }
-  ctx.fillStyle = game.dashing ? tunables.dashColor : tunables.player;
+  ctx.fillStyle = game.dashing ? tunables.dashColor : (game.char?.color || tunables.player);
   ctx.beginPath(); ctx.arc(cx, cy, cell * 0.4, 0, 7); ctx.fill();
   ctx.fillStyle = '#070b18';
   ctx.beginPath(); ctx.arc(cx + d[0] * cell * 0.17, cy + d[1] * cell * 0.17 - cell * 0.05, cell * 0.08, 0, 7); ctx.fill();
@@ -464,3 +477,17 @@ function openLibrary() {
 for (const id of ['btnLib', 'btnLib2']) $(id).addEventListener('click', openLibrary);
 $('btnLibClose').addEventListener('click', () => { $('library').hidden = true; });
 addEventListener('keydown', e => { if (e.code === 'Escape') $('library').hidden = true; });
+
+// --- character picker -------------------------------------------------------------
+function renderChars() {
+  $('chars').replaceChildren(...charRows.map(c => {
+    const b = document.createElement('button');
+    const open = unlocked(c);
+    b.className = 'char' + (c.id === character().id ? ' on' : '');
+    b.disabled = !open;
+    b.innerHTML = `<i style="background:${open ? c.color : '#374151'}"></i><span><b>${open ? c.name : '???'}</b><small>${open ? c.text : 'Locked: ' + unlockText(c)}</small></span>`;
+    b.addEventListener('click', () => { charId = c.id; localStorage.setItem('gobz:char', c.id); renderChars(); });
+    return b;
+  }));
+}
+renderChars();
