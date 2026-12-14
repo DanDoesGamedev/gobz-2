@@ -1,10 +1,10 @@
-# Gobz — Design
+# Gobz 2 — Design
 
 > **One line:** an endless, procedurally generated Pac-Man roguelike: eat pips to level up, dash (3 straight tiles) to outrun and smash enemies, pick perks, go deeper through biomes.
 
 | Status | Size | Players | Stack | Based on |
 |---|---|---|---|---|
-| live 1.2 | weekend + rebuild | solo | Vanilla JS + canvas + WebAudio | Pac-Man; old `gobz`, `gobz_2024`, Gobz OGAM; Drive "Gobz (Puckmazer) Design Document" |
+| live 1.2 | weekend + rebuild | solo | Vanilla JS + canvas + WebAudio | Pac-Man; old `gobz`, `gobz_2024`, Gobz 1 (itch, OGAM 2024); Drive "Gobz (Puckmazer) Design Document" |
 
 **Kill if:** the dash isn't satisfying with no perks.
 
