@@ -77,5 +77,10 @@
   "dashVolley": 0,
   "dashReach": 0,
   "killRefund": 0,
-  "pipRefund": 0
+  "pipRefund": 0,
+  "enemySpeedMul": 0.6,
+  "lightRadius": 6.5,
+  "lightDark": 0.8,
+  "enemyLight": 1.6,
+  "modLight": 3.4
 }

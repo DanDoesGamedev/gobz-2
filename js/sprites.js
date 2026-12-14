@@ -1,0 +1,111 @@
+// Canvas-drawn sprites. Everything is a rough circle of radius r centred on (x, y).
+// `d` is the facing direction vector, `t` is time in seconds.
+const TAU = Math.PI * 2;
+const dark = '#070b18';
+
+function eyes(ctx, x, y, r, d, spread = 0.3, size = 0.13, fill = '#fff', pupil = dark) {
+  for (const s of [-1, 1]) {
+    const ex = x + d[0] * r * 0.25 - d[1] * s * r * spread, ey = y + d[1] * r * 0.25 + d[0] * s * r * spread - r * 0.08;
+    ctx.fillStyle = fill; ctx.beginPath(); ctx.arc(ex, ey, r * size, 0, TAU); ctx.fill();
+    ctx.fillStyle = pupil; ctx.beginPath(); ctx.arc(ex + d[0] * r * size * 0.45, ey + d[1] * r * size * 0.45, r * size * 0.5, 0, TAU); ctx.fill();
+  }
+}
+
+const SPRITES = {
+  slime(ctx, x, y, r, d, t, c) { // wobbling blob
+    const w = Math.sin(t * 5) * r * 0.06;
+    ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(x, y + r * 0.08, r * (1.02 + w / r), r * (0.9 - w / r), 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#ffffff55'; ctx.beginPath(); ctx.ellipse(x - r * 0.3, y - r * 0.4, r * 0.25, r * 0.14, -0.5, 0, TAU); ctx.fill();
+    eyes(ctx, x, y, r, d);
+  },
+  bat(ctx, x, y, r, d, t, c) { // round body, flapping wings
+    const f = Math.sin(t * 18) * 0.5;
+    ctx.fillStyle = c;
+    for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(x + s * r * 0.4, y); ctx.quadraticCurveTo(x + s * r * 1.35, y - r * (0.9 + f), x + s * r * 1.15, y + r * (0.35 - f * 0.4)); ctx.quadraticCurveTo(x + s * r * 0.8, y + r * 0.1, x + s * r * 0.4, y + r * 0.4); ctx.fill(); }
+    ctx.beginPath(); ctx.arc(x, y, r * 0.62, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(x - r * 0.45, y - r * 0.45); ctx.lineTo(x - r * 0.3, y - r * 0.95); ctx.lineTo(x - r * 0.05, y - r * 0.55); ctx.moveTo(x + r * 0.45, y - r * 0.45); ctx.lineTo(x + r * 0.3, y - r * 0.95); ctx.lineTo(x + r * 0.05, y - r * 0.55); ctx.fill();
+    eyes(ctx, x, y, r * 0.8, d, 0.3, 0.14, '#fef08a');
+  },
+  skull(ctx, x, y, r, d, t, c) {
+    ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y - r * 0.1, r * 0.92, 0, TAU); ctx.fill();
+    ctx.fillRect(x - r * 0.45, y + r * 0.45, r * 0.9, r * 0.5);
+    ctx.fillStyle = dark;
+    for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(x + s * r * 0.36 + d[0] * r * 0.06, y - r * 0.15 + d[1] * r * 0.06, r * 0.24, 0, TAU); ctx.fill(); }
+    ctx.beginPath(); ctx.moveTo(x, y + r * 0.1); ctx.lineTo(x - r * 0.1, y + r * 0.3); ctx.lineTo(x + r * 0.1, y + r * 0.3); ctx.fill();
+    ctx.strokeStyle = dark; ctx.lineWidth = Math.max(1, r * 0.07);
+    for (let k = -1; k <= 1; k++) { ctx.beginPath(); ctx.moveTo(x + k * r * 0.22, y + r * 0.55); ctx.lineTo(x + k * r * 0.22, y + r * 0.92); ctx.stroke(); }
+  },
+  wraith(ctx, x, y, r, d, t, c) { // hooded ghost with a wavy tail
+    ctx.globalAlpha *= 0.85; ctx.fillStyle = c;
+    ctx.beginPath(); ctx.arc(x, y - r * 0.1, r * 0.9, Math.PI, 0);
+    for (let k = 4; k >= 0; k--) ctx.lineTo(x - r * 0.9 + k * r * 0.45, y + r * 0.85 + Math.sin(t * 6 + k) * r * 0.12 * (k % 2 ? 1 : -1));
+    ctx.fill();
+    ctx.fillStyle = dark; ctx.beginPath(); ctx.ellipse(x + d[0] * r * 0.1, y - r * 0.2 + d[1] * r * 0.1, r * 0.55, r * 0.4, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#f0abfc'; for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(x + s * r * 0.22 + d[0] * r * 0.12, y - r * 0.2 + d[1] * r * 0.1, r * 0.1, 0, TAU); ctx.fill(); }
+  },
+  imp(ctx, x, y, r, d, t, c) { // horned, angry
+    ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y + r * 0.05, r * 0.88, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#fde68a';
+    for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(x + s * r * 0.35, y - r * 0.6); ctx.lineTo(x + s * r * 0.75, y - r * 1.2); ctx.lineTo(x + s * r * 0.7, y - r * 0.5); ctx.fill(); }
+    eyes(ctx, x, y, r, d, 0.3, 0.14, '#fef9c3', '#7f1d1d');
+    ctx.strokeStyle = dark; ctx.lineWidth = Math.max(1.5, r * 0.1);
+    for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(x + s * r * 0.55, y - r * 0.35); ctx.lineTo(x + s * r * 0.12, y - r * 0.15); ctx.stroke(); }
+    ctx.beginPath(); ctx.arc(x, y + r * 0.45, r * 0.25, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
+  },
+  lurker(ctx, x, y, r, d, t, c, o) { // one big eye; closed while asleep
+    ctx.fillStyle = c;
+    for (let k = 0; k < 10; k++) { const a = k * TAU / 10 + 0.15; ctx.beginPath(); ctx.moveTo(x + Math.cos(a - 0.17) * r * 0.8, y + Math.sin(a - 0.17) * r * 0.8); ctx.lineTo(x + Math.cos(a) * r * 1.12, y + Math.sin(a) * r * 1.12); ctx.lineTo(x + Math.cos(a + 0.17) * r * 0.8, y + Math.sin(a + 0.17) * r * 0.8); ctx.fill(); }
+    ctx.beginPath(); ctx.arc(x, y, r * 0.85, 0, TAU); ctx.fill();
+    if (o.idle) { ctx.strokeStyle = dark; ctx.lineWidth = Math.max(2, r * 0.12); ctx.beginPath(); ctx.moveTo(x - r * 0.4, y); ctx.lineTo(x + r * 0.4, y); ctx.stroke(); return; }
+    ctx.fillStyle = '#fef2f2'; ctx.beginPath(); ctx.arc(x, y, r * 0.5, 0, TAU); ctx.fill();
+    ctx.fillStyle = dark; ctx.beginPath(); ctx.arc(x + d[0] * r * 0.18, y + d[1] * r * 0.18, r * 0.22, 0, TAU); ctx.fill();
+  },
+  golem(ctx, x, y, r, d, t, c) { // rounded block, cracks
+    const s = r * 0.88, k = r * 0.35;
+    ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(x - s + k, y - s); ctx.arcTo(x + s, y - s, x + s, y + s, k); ctx.arcTo(x + s, y + s, x - s, y + s, k); ctx.arcTo(x - s, y + s, x - s, y - s, k); ctx.arcTo(x - s, y - s, x + s, y - s, k); ctx.fill();
+    ctx.strokeStyle = '#0e7490'; ctx.lineWidth = Math.max(1, r * 0.07);
+    ctx.beginPath(); ctx.moveTo(x - s * 0.6, y - s); ctx.lineTo(x - s * 0.35, y - s * 0.5); ctx.lineTo(x - s * 0.55, y - s * 0.2); ctx.moveTo(x + s * 0.5, y + s); ctx.lineTo(x + s * 0.3, y + s * 0.55); ctx.stroke();
+    ctx.fillStyle = '#0c4a6e'; for (const sg of [-1, 1]) ctx.fillRect(x + sg * r * 0.3 + d[0] * r * 0.1 - r * 0.12, y - r * 0.2 + d[1] * r * 0.1, r * 0.24, r * 0.16);
+  },
+};
+
+export function drawEnemy(ctx, id, x, y, r, d, t, color, o = {}) {
+  (SPRITES[id] || SPRITES.slime)(ctx, x, y, r, d, t, color, o);
+}
+
+// Extra graphics shown on enemies with a body ability, so specials are easy to spot.
+export function drawBodyFx(ctx, body, x, y, r, d, t, e) {
+  if (body === 'spiky') {
+    ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = Math.max(1.5, r / 5);
+    for (let k = 0; k < 10; k++) { const a = k * TAU / 10 + t * 0.5; ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * r * 1.0, y + Math.sin(a) * r * 1.0); ctx.lineTo(x + Math.cos(a) * r * 1.4, y + Math.sin(a) * r * 1.4); ctx.stroke(); }
+  } else if (body === 'charger') {
+    ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = Math.max(1.5, r / 6); ctx.globalAlpha *= e.straight >= 3 ? 1 : 0.5;
+    for (let k = 1; k <= 3; k++) { const bx = x - d[0] * r * (0.9 + k * 0.45), by = y - d[1] * r * (0.9 + k * 0.45); ctx.beginPath(); ctx.moveTo(bx + d[1] * r * 0.5 + d[0] * r * 0.3, by - d[0] * r * 0.5 + d[1] * r * 0.3); ctx.lineTo(bx, by); ctx.lineTo(bx - d[1] * r * 0.5 + d[0] * r * 0.3, by + d[0] * r * 0.5 + d[1] * r * 0.3); ctx.stroke(); }
+    ctx.globalAlpha = 1;
+  } else if (body === 'blinker') {
+    ctx.fillStyle = '#e9d5ff';
+    for (let k = 0; k < 4; k++) { const a = t * 3 + k * 1.571, rr = r * (1.25 + 0.15 * Math.sin(t * 7 + k)); ctx.beginPath(); ctx.arc(x + Math.cos(a) * rr, y + Math.sin(a) * rr, r * 0.12, 0, TAU); ctx.fill(); }
+  } else if (body === 'splitter') {
+    ctx.strokeStyle = dark; ctx.lineWidth = Math.max(1.5, r / 6);
+    ctx.beginPath(); ctx.moveTo(x, y - r * 0.9); ctx.lineTo(x, y + r * 0.9); ctx.stroke();
+    ctx.fillStyle = '#86efac'; for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(x + s * r * 1.15, y + Math.sin(t * 4 + s) * r * 0.2, r * 0.2, 0, TAU); ctx.fill(); }
+  }
+}
+export const bodyParticle = { spiky: '#f8fafc', charger: '#fbbf24', blinker: '#e9d5ff', splitter: '#86efac' };
+
+// A goblin head seen from above-front, facing a cardinal direction. `mouth` 0..1 is how open the jaw is.
+export function drawGoblin(ctx, x, y, r, dir, skin, mouth, t) {
+  const ang = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 }[dir];
+  ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
+  const flip = dir === 'left' ? -1 : 1; ctx.scale(1, flip); // keep the eye on top when facing left
+  ctx.fillStyle = skin; // ears: long and pointed, swept back
+  for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(-r * 0.2, s * r * 0.55); ctx.lineTo(-r * 1.15, s * r * 1.1); ctx.lineTo(-r * 0.7, s * r * 0.2); ctx.fill(); }
+  const open = 0.12 + mouth * 0.85;
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, r, open, TAU - open); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#fff'; // fangs along the jaw edges
+  for (const s of [-1, 1]) { const a = s * open; ctx.beginPath(); ctx.moveTo(Math.cos(a) * r * 0.98, Math.sin(a) * r * 0.98); ctx.lineTo(Math.cos(a) * r * 0.62 - s * 0, Math.sin(a) * r * 0.62 - s * r * 0.12); ctx.lineTo(Math.cos(a - s * 0.3) * r * 0.9, Math.sin(a - s * 0.3) * r * 0.9); ctx.fill(); }
+  ctx.fillStyle = '#fef08a'; ctx.beginPath(); ctx.arc(r * 0.22, -r * 0.5, r * 0.19, 0, TAU); ctx.fill();
+  ctx.fillStyle = dark; ctx.beginPath(); ctx.arc(r * 0.28, -r * 0.5, r * 0.09, 0, TAU); ctx.fill();
+  ctx.strokeStyle = dark; ctx.lineWidth = Math.max(1.5, r / 7); ctx.beginPath(); ctx.moveTo(r * 0.0, -r * 0.78); ctx.lineTo(r * 0.45, -r * 0.62); ctx.stroke(); // brow
+  ctx.restore();
+}

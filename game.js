@@ -2,6 +2,7 @@
 import { createWorld } from './js/world.js';
 import { DIRS, OPPOSITE } from './js/maze.js';
 import { createAudio } from './js/audio.js';
+import { drawEnemy, drawBodyFx, drawGoblin, bodyParticle } from './js/sprites.js';
 import { makeActor, actorPos, advance, reverse, playerChooser, enemyChooser } from './js/actors.js';
 
 const load = f => fetch('data/' + f).then(r => r.json());
@@ -139,7 +140,7 @@ function shoot(pp, ang) { // the Shoot weapon: one shot, plus side shots from Tw
   const n = Math.round(stat('splitShots')), dmg = stat('shootDamage');
   fireShot(pp.x, pp.y, ang, dmg);
   for (let i = 1; i <= n / 2; i++) for (const s of [-1, 1]) fireShot(pp.x, pp.y, ang + s * 0.3 * i, dmg);
-  game.shootCd = stat('shootCd'); game.fireTap = false; audio.sfx('pick');
+  game.shootCd = stat('shootCd'); game.fireTap = false; game.shootFlash = 0.15; audio.sfx('pick');
 }
 function startDash() {
   if (game.dashCd > 0 || game.dashT > 0 || game.screen !== 'play') return;
@@ -395,7 +396,8 @@ function update(dt) {
         else e.blinkT = 0.3;
       }
     }
-    advance(e, sp * (game.mutator?.speedMul || 1) * dt, e.choose);
+    advance(e, sp * tunables.enemySpeedMul * (game.mutator?.speedMul || 1) * dt, e.choose);
+    if (e.body && e.onScreen > 0 && Math.random() < dt * 6) { const q = actorPos(e); game.parts.push({ x: q.x + (Math.random() - 0.5) * 0.6, y: q.y + (Math.random() - 0.5) * 0.6, vx: (Math.random() - 0.5), vy: (Math.random() - 0.5) - 0.5, life: 0.5, color: bodyParticle[e.body.id] }); }
   }
   game.power = Math.max(0, game.power - dt);
   if (here?.type === 'spikes' && spikeState(here) === 'up' && game.invuln <= 0 && game.power <= 0) {
@@ -437,7 +439,7 @@ function update(dt) {
   for (const q of game.parts) { q.x += q.vx * dt; q.y += q.vy * dt; q.life -= dt; }
   game.parts = game.parts.filter(q => q.life > 0);
   updateWeapons(dt, pp);
-  game.shake = Math.max(0, game.shake - dt);
+  game.shake = Math.max(0, game.shake - dt); game.shootFlash = Math.max(0, (game.shootFlash || 0) - dt);
   const lead = player.moving ? tunables.camLead * (game.dashing ? 1.5 : 1) : 0;
   const cdv = (v, m) => Math.max(0, Math.min(1, v / m)) * 360;
   $('btnShoot').style.setProperty('--cd', cdv(game.shootCd, stat('shootCd')) + 'deg'); $('btnDash').style.setProperty('--cd', cdv(game.dashCd, stat('dashCd')) + 'deg');
@@ -456,21 +458,56 @@ function resize() {
 }
 addEventListener('resize', resize);
 
+let lightCv = null;
+const lightSprites = new Map();
+function lightSprite(r) { // soft white disc used to cut holes in the darkness
+  const k = Math.round(r / 4) * 4;
+  let s = lightSprites.get(k);
+  if (!s) { s = document.createElement('canvas'); s.width = s.height = k * 2; const c = s.getContext('2d'), gr = c.createRadialGradient(k, k, 0, k, k, k); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(0.55, 'rgba(0,0,0,0.75)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = gr; c.fillRect(0, 0, k * 2, k * 2); lightSprites.set(k, s); }
+  return s;
+}
+// The maze is dim; light surrounds you, a little around every enemy and more around modified ones.
+function drawLight(ox, oy, cx, cy, tt) {
+  if (!lightCv) lightCv = document.createElement('canvas');
+  if (lightCv.width !== canvas.width || lightCv.height !== canvas.height) { lightCv.width = canvas.width; lightCv.height = canvas.height; }
+  const lc = lightCv.getContext('2d'), m = game.mutator;
+  lc.globalCompositeOperation = 'source-over'; lc.clearRect(0, 0, lightCv.width, lightCv.height);
+  lc.fillStyle = `rgba(2,4,12,${m?.dark ? 0.97 : tunables.lightDark})`; lc.fillRect(0, 0, lightCv.width, lightCv.height);
+  lc.globalCompositeOperation = 'destination-out';
+  const hole = (x, y, r, a = 1) => { lc.globalAlpha = a; const k = Math.max(4, Math.round(r)); lc.drawImage(lightSprite(k), x - k, y - k, k * 2, k * 2); };
+  hole(cx, cy, cell * (m?.dark ?? tunables.lightRadius) * (game.dashing ? 1.15 : 1));
+  for (const e of game.enemies) {
+    const ep = actorPos(e), ex = ox + (ep.x + 0.5) * cell, ey = oy + (ep.y + 0.5) * cell;
+    if (ex < -cell * 4 || ey < -cell * 4 || ex > canvas.width + cell * 4 || ey > canvas.height + cell * 4) continue;
+    hole(ex, ey, cell * (e.body ? tunables.modLight : tunables.enemyLight), e.body ? 0.9 : 0.65);
+  }
+  for (const s of game.shots) hole(ox + (s.x + 0.5) * cell, oy + (s.y + 0.5) * cell, cell * 1.4, 0.7);
+  for (const k of game.pickups) hole(ox + (k.x + 0.5) * cell, oy + (k.y + 0.5) * cell, cell * 2, 0.8);
+  for (const q of game.mines) hole(ox + (q.x + 0.5) * cell, oy + (q.y + 0.5) * cell, cell * 1.2, 0.6);
+  lc.globalAlpha = 1; lc.globalCompositeOperation = 'source-over';
+  ctx.drawImage(lightCv, 0, 0);
+}
+
 function draw() {
   ctx.fillStyle = tunables.background;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   const { world, cam } = game;
   if (!world) return;
   const sh = game.shake > 0 ? game.shake * cell * 0.5 : 0;
-  const ox = canvas.width / 2 - (cam.x + 0.5) * cell + (Math.random() - 0.5) * sh, oy = canvas.height / 2 - (cam.y + 0.5) * cell + (Math.random() - 0.5) * sh;
+  const ox = Math.round(canvas.width / 2 - (cam.x + 0.5) * cell + (Math.random() - 0.5) * sh), oy = Math.round(canvas.height / 2 - (cam.y + 0.5) * cell + (Math.random() - 0.5) * sh);
   const x0 = Math.floor(-ox / cell), x1 = Math.ceil((canvas.width - ox) / cell);
   const y0 = Math.floor(-oy / cell), y1 = Math.ceil((canvas.height - oy) / cell);
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const c = world.chunkAt(x, y), b = c.biome, px = ox + x * cell, py = oy + y * cell;
     if (world.isWall(x, y)) {
       ctx.fillStyle = b.wall; ctx.fillRect(px, py, cell, cell);
-      ctx.strokeStyle = b.edge; ctx.globalAlpha = 0.6; ctx.lineWidth = Math.max(1, cell / 16);
-      ctx.strokeRect(px + 0.5, py + 0.5, cell - 1, cell - 1); ctx.globalAlpha = 1;
+      // only outline where the wall meets floor, so wall blocks read as one solid shape
+      ctx.fillStyle = b.edge; ctx.globalAlpha = 0.7; const lw = Math.max(1, Math.round(cell / 14));
+      if (!world.isWall(x, y - 1)) ctx.fillRect(px, py, cell, lw);
+      if (!world.isWall(x, y + 1)) ctx.fillRect(px, py + cell - lw, cell, lw);
+      if (!world.isWall(x - 1, y)) ctx.fillRect(px, py, lw, cell);
+      if (!world.isWall(x + 1, y)) ctx.fillRect(px + cell - lw, py, lw, cell);
+      ctx.globalAlpha = 1;
     } else {
       ctx.fillStyle = b.floor; ctx.fillRect(px, py, cell, cell);
       const trap = c.traps.get(x + ',' + y);
@@ -497,30 +534,27 @@ function draw() {
   for (const e of game.enemies) {
     const ep = actorPos(e), ex = ox + (ep.x + 0.5) * cell, ey = oy + (ep.y + 0.5) * cell;
     if (ex < -cell || ey < -cell || ex > canvas.width + cell || ey > canvas.height + cell) continue;
-    halo(e.row.color, ex, ey, cell * 0.95);
-    const ed = DIRS[e.dir], idle = e.row.behaviour === 'lurk' && !e.moving;
-    ctx.globalAlpha = idle ? 0.55 : (e.body?.id === 'blinker' && e.blinkT < 1 && Math.floor(e.blinkT * 10) % 2 ? 0.25 : 1); ctx.fillStyle = e.row.color;
-    if (e.body?.id === 'spiky') { ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = Math.max(1, cell / 14); for (let k = 0; k < 8; k++) { const a = k * 0.785; ctx.beginPath(); ctx.moveTo(ex + Math.cos(a) * cell * 0.36, ey + Math.sin(a) * cell * 0.36); ctx.lineTo(ex + Math.cos(a) * cell * 0.52, ey + Math.sin(a) * cell * 0.52); ctx.stroke(); } }
-    if (e.body?.id === 'charger') { ctx.strokeStyle = e.row.color; ctx.lineWidth = Math.max(1, cell / 12); ctx.beginPath(); ctx.arc(ex, ey, cell * 0.5, 0, 7); ctx.stroke(); }
-    ctx.beginPath(); ctx.arc(ex, ey, cell * (e.mini ? 0.26 : 0.38), 0, 7); ctx.fill();
-    if (e.body?.id === 'splitter') { ctx.strokeStyle = '#070b18'; ctx.lineWidth = Math.max(1, cell / 14); ctx.beginPath(); ctx.moveTo(ex, ey - cell * 0.38); ctx.lineTo(ex, ey + cell * 0.38); ctx.stroke(); }
+    const ed = DIRS[e.dir], idle = e.row.behaviour === 'lurk' && !e.moving, r = cell * (e.mini ? 0.27 : 0.4);
+    if (e.body) halo(e.row.color, ex, ey, cell * 1.3); // only modified enemies carry their own light
+    ctx.globalAlpha = idle ? 0.6 : (e.body?.id === 'blinker' && e.blinkT < 1 && Math.floor(e.blinkT * 10) % 2 ? 0.3 : 1);
+    drawEnemy(ctx, e.row.id, ex, ey, r, ed, tt, e.row.color, { idle });
+    if (e.body) drawBodyFx(ctx, e.body.id, ex, ey, r, ed, tt, e);
     ctx.globalAlpha = 1;
-    ctx.fillStyle = '#070b18';
-    for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(ex + ed[0] * cell * 0.12 + s * cell * 0.13 * Math.abs(ed[1]), ey + ed[1] * cell * 0.12 + s * cell * 0.13 * Math.abs(ed[0]) - cell * 0.04, cell * 0.07, 0, 7); ctx.fill(); }
   }
   for (const q of game.parts) { ctx.globalAlpha = Math.max(0, q.life * 2); ctx.fillStyle = q.color; ctx.fillRect(ox + (q.x + 0.5) * cell - 2, oy + (q.y + 0.5) * cell - 2, 4, 4); }
   const t = performance.now() / 1000;
+  const arrows = [];
   for (const k of game.pickups) {
     const kx = ox + (k.x + 0.5) * cell, ky = oy + (k.y + 0.5) * cell, def = PICK[k.type];
     if (kx > -cell && ky > -cell && kx < canvas.width + cell && ky < canvas.height + cell) {
       halo(def.color, kx, ky, cell * (1.0 + 0.15 * Math.sin(t * 5)));
       ctx.font = `${cell * 0.8}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(def.glyph, kx, ky + cell * 0.04);
-    } else { // edge indicator
+    } else arrows.push(() => { // edge indicator
       const m = cell * 1.1, ax = Math.min(canvas.width - m, Math.max(m, kx)), ay = Math.min(canvas.height - m, Math.max(m, ky));
       const ang = Math.atan2(ky - ay, kx - ax);
       ctx.save(); ctx.translate(ax, ay); ctx.rotate(ang); ctx.fillStyle = def.color; ctx.globalAlpha = 0.6 + 0.4 * Math.sin(t * 6);
       ctx.beginPath(); ctx.moveTo(cell * 0.5, 0); ctx.lineTo(-cell * 0.3, cell * 0.35); ctx.lineTo(-cell * 0.3, -cell * 0.35); ctx.fill(); ctx.restore(); ctx.globalAlpha = 1;
-    }
+    });
   }
   const pp = actorPos(game.player), cx = ox + (pp.x + 0.5) * cell, cy = oy + (pp.y + 0.5) * cell, d = DIRS[game.player.dir];
   if (game.dashing) for (let i = 1; i <= 4; i++) {
@@ -535,7 +569,6 @@ function draw() {
   const lw = Math.max(1.5, cell / 12), has = n => stat(n) > 0;
   ctx.strokeStyle = '#e6ecff'; ctx.fillStyle = '#e6ecff'; ctx.lineWidth = lw;
   const barrel = (a, len, w) => { ctx.save(); ctx.rotate(a); ctx.fillStyle = '#cbd5e1'; ctx.fillRect(cell * 0.2, -w / 2, cell * len, w); ctx.restore(); };
-  barrel(ang, 0.38, cell * 0.12); // default Shoot barrel
   if (stat('splitShots') > 0) { barrel(ang + 0.5, 0.3, cell * 0.09); barrel(ang - 0.5, 0.3, cell * 0.09); }
   if (has('pierce')) { ctx.save(); ctx.rotate(ang); ctx.fillStyle = '#fef08a'; ctx.beginPath(); ctx.moveTo(cell * 0.6, 0); ctx.lineTo(cell * 0.48, -cell * 0.07); ctx.lineTo(cell * 0.48, cell * 0.07); ctx.fill(); ctx.restore(); }
   if (has('dashReach')) { ctx.save(); ctx.rotate(ang); ctx.fillStyle = '#e2e8f0'; ctx.beginPath(); ctx.moveTo(cell * 0.85, 0); ctx.lineTo(cell * 0.5, -cell * 0.06); ctx.lineTo(cell * 0.5, cell * 0.06); ctx.fill(); ctx.restore(); }
@@ -544,17 +577,12 @@ function draw() {
   if (has('dashShock') || has('shotShock')) { ctx.globalAlpha *= 0.5 + 0.3 * Math.sin(tt2 * 5); ctx.strokeStyle = '#fde68a'; ctx.beginPath(); ctx.arc(0, 0, cell * (0.55 + 0.05 * Math.sin(tt2 * 5)), 0, 7); ctx.stroke(); ctx.globalAlpha = game.invuln > 0 && Math.floor(game.invuln * 12) % 2 ? 0.35 : 1; }
   if (has('dashVolley')) { ctx.fillStyle = '#f472b6'; for (let k = 0; k < 4; k++) { const a = k * 1.571; ctx.fillRect(Math.cos(a) * cell * 0.45 - cell * 0.05, Math.sin(a) * cell * 0.45 - cell * 0.05, cell * 0.1, cell * 0.1); } }
   if (stat('dashMult') > tunables.dashMult || stat('dashCd') < tunables.dashCd) { ctx.fillStyle = tunables.dashColor; ctx.beginPath(); ctx.moveTo(-d[0] * cell * 0.62, -d[1] * cell * 0.62); ctx.lineTo(-d[0] * cell * 0.38 - d[1] * cell * 0.12, -d[1] * cell * 0.38 + d[0] * cell * 0.12); ctx.lineTo(-d[0] * cell * 0.38 + d[1] * cell * 0.12, -d[1] * cell * 0.38 - d[0] * cell * 0.12); ctx.fill(); }
-  ctx.fillStyle = body; ctx.beginPath(); ctx.arc(0, 0, cell * 0.4, 0, 7); ctx.fill();
-  if (game.perks.length > 1) { ctx.strokeStyle = body; ctx.globalAlpha *= 0.6; ctx.lineWidth = lw * Math.min(3, 0.5 + game.perks.length / 6); ctx.beginPath(); ctx.arc(0, 0, cell * 0.47, 0, 7); ctx.stroke(); ctx.globalAlpha = game.invuln > 0 && Math.floor(game.invuln * 12) % 2 ? 0.35 : 1; }
-  ctx.fillStyle = '#070b18';
-  ctx.beginPath(); ctx.arc(d[0] * cell * 0.17, d[1] * cell * 0.17 - cell * 0.05, cell * 0.08, 0, 7); ctx.fill();
   ctx.restore();
+  const chew = game.player.moving || game.dashing ? 0.5 + 0.5 * Math.sin(tt2 * 16) : 0, flash = Math.max(0, game.shootFlash || 0) * 6;
+  drawGoblin(ctx, cx, cy, cell * 0.42, game.player.dir, body, Math.min(1, chew * 0.7 + flash), tt2);
   ctx.globalAlpha = 1;
-  if (game.mutator?.dark) {
-    const rad = cell * game.mutator.dark, gr = ctx.createRadialGradient(cx, cy, rad * 0.35, cx, cy, rad);
-    gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,0.96)');
-    ctx.fillStyle = gr; ctx.fillRect(0, 0, canvas.width, canvas.height);
-  }
+  drawLight(ox, oy, cx, cy, tt);
+  for (const f of arrows) f();
 }
 
 const mute = $('btnMute');
