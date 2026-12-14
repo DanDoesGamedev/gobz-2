@@ -1,85 +1,43 @@
-# GAME NAME — Design
+# Gobz — Design
 
-> **One line:** what the player does, and why it's fun.
+> **One line:** a Pac-Man roguelike where running three tiles straight triggers a dash, and each cleared maze offers a perk.
 
 | Status | Size | Players | Stack | Based on |
 |---|---|---|---|---|
-| wip | evening / weekend | solo / hotseat / online | Vanilla JS + canvas | Game A, Game B |
+| wip | weekend | solo | Vanilla JS + canvas | Pac-Man; old `gobz`, `gobz_2024`, Gobz OGAM |
 
-**Kill if:** the test that tells you to stop, in one sentence.
-
----
+**Kill if:** the dash isn't satisfying with no perks.
 
 ## 1. Core loop
+Eat every pip → clear maze → pick a perk → next maze (ghosts faster) → until out of lives.
 
-```mermaid
-flowchart LR
-  A[Start] --> B[Player acts] --> C[Game reacts] --> D{Win or lose?}
-  D -- no --> B
-  D -- yes --> E[Score / restart]
-```
-
-- **Hook:** the one rule that makes this different
-- **Fail state:** how you lose
-- **Win state:** how you win
+- **Hook:** 3 straight tiles = dash (speed ×1.6). Any turn, stop or reverse resets it. Dashing is how you outrun a chaser; turning at a junction costs it.
+- **Fail state:** lose all lives to ghost contact.
+- **Win state:** none; score chase (best score saved).
 
 ## 2. Rules
-
-### Turn / frame
-- Bullet per rule. Short.
-
-### Edge cases
-- What happens when two rules collide
+- Grid maze, tile-to-tile movement, turns buffered until the next junction; reversing is instant.
+- Ghosts never reverse unless at a dead end. Behaviours: **chase** (target player tile), **ambush** (target N tiles ahead of player), **wander** (random at junctions).
 
 ## 3. Content as data
-
-Everything the player meets is a row in `data/*.json`. Logic reads rows; it never hard-codes them.
-
 | File | One row is | Key fields |
 |---|---|---|
-| `data/things.json` | one thing | `id`, `name`, ... |
+| `data/levels.json` | a maze | `id`, `rows` (`#` wall, `.` pip, `P` start, `G` ghost start) |
+| `data/ghosts.json` | a ghost | `behaviour`, `color`, `speedMult`, `ahead` |
+| `data/perks.json` | a perk | `id`, `name`, `text`, `mods` |
 
-```json
-{ "id": "example", "name": "Example" }
-```
-
-### Tunables (`data/tunables.json`)
-
-| Key | Meaning | Start value |
-|---|---|---|
-| `example_speed` | how fast things move | 1.0 |
+Tunables (`data/tunables.json`): `playerSpeed` 6.5 tiles/s, `dashAfter` 3, `dashMult` 1.6, `ghostSpeed` 5.6, `swipePx` 24.
 
 ## 4. Screens
+Title → Play → (Perk pick) → Game over → Title.
 
-```mermaid
-flowchart LR
-  T[Title] --> P[Play] --> R[Result] --> T
-```
+## 5. MVP
+See epic #1: #2 maze/ghosts/dash, #3 score/lives, #4 perks, #5 hub card.
 
-## 5. MVP (first build)
+## 6. Prior art (reviewed)
+- `gobz` (Godot 3): `MINIMUM_DASH_DISTANCE = 3`, walk 500 / run 800 (×1.6), pips. **Kept** the rule and ratio.
+- `gobz_2024` / Gobz OGAM (Godot 4): collect-all goal, drifting collectables, time boosts, procedural rooms. **Dropped** world generation.
 
-- [ ] Smallest playable thing
-- [ ] ...
-
-## 6. Roadmap
-
-One issue = one thing. Order is a suggestion.
-
-| # | Issue | Status |
-|---|---|---|
-| | MVP | Active |
-
-## 7. Inspiration
-
-From the source notes (brain `projects/gamedev/`). Short quotes only.
-
-- **Note:** `note.md` — what it adds
-- **Prior art:** games that do something similar, and what to take or avoid
-
-## 8. Open questions
-
-- [ ] Question → who/what decides it (playtest, Dan, data)
-
----
-
-Decisions go in [`decisions.md`](decisions.md) (append-only).
+## 7. Open questions
+- [ ] Is one maze enough variety? → playtest
+- [ ] Power-pellet style ghost-eating? → after MVP, as a perk

@@ -1,23 +1,135 @@
-// Entry point. Convention: content lives in data/*.json, logic lives here (or in modules beside it).
+// Entry point. Content lives in data/*.json, logic in js/.
+import { parseMaze, DIRS } from './js/maze.js';
+import { makeActor, actorPos, advance, reverse, playerChooser, ghostChooser } from './js/actors.js';
+
+const load = f => fetch('data/' + f).then(r => r.json());
+const [tunables, levels, ghostRows] = await Promise.all([load('tunables.json'), load('levels.json'), load('ghosts.json')]);
+
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
+const $ = id => document.getElementById(id);
 
-const tunables = await fetch('data/tunables.json').then(r => r.json());
+const game = { screen: 'title', maze: null, player: null, ghosts: [], input: { want: null }, dashing: false, pause: 0 };
+window.gobz = game; // for tests
 
+function startMaze() {
+  const maze = parseMaze(levels[0]);
+  game.maze = maze;
+  game.player = makeActor(maze.player, 'left');
+  game.player.moving = false;
+  game.ghosts = maze.ghosts.slice(0, ghostRows.length).map((pos, i) => {
+    const row = ghostRows[i];
+    const a = makeActor(pos, 'up');
+    a.row = row;
+    a.choose = ghostChooser(maze, row, () => ({ tile: { x: game.player.x, y: game.player.y }, dir: game.player.dir }));
+    return a;
+  });
+  game.input.want = null;
+  game.dashing = false;
+}
+
+function play() {
+  startMaze();
+  game.screen = 'play';
+  $('title').hidden = true;
+}
+$('btnPlay').addEventListener('click', play);
+
+// --- input: keyboard + touch swipe -------------------------------------------------
+const KEYS = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
+function steer(dir) {
+  game.input.want = dir;
+  const p = game.player;
+  if (p && game.screen === 'play' && p.t > 0 && dir === { up: 'down', down: 'up', left: 'right', right: 'left' }[p.dir]) reverse(p);
+}
+addEventListener('keydown', e => {
+  if (KEYS[e.code]) { steer(KEYS[e.code]); e.preventDefault(); }
+  if ((e.code === 'Enter' || e.code === 'Space') && game.screen === 'title') play();
+});
+let touch = null;
+canvas.addEventListener('touchstart', e => { const t = e.touches[0]; touch = { x: t.clientX, y: t.clientY }; e.preventDefault(); }, { passive: false });
+canvas.addEventListener('touchmove', e => {
+  if (!touch) return;
+  const t = e.touches[0], dx = t.clientX - touch.x, dy = t.clientY - touch.y;
+  if (Math.hypot(dx, dy) >= tunables.swipePx) {
+    steer(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'));
+    touch = { x: t.clientX, y: t.clientY }; // re-anchor so one long drag can steer repeatedly
+  }
+  e.preventDefault();
+}, { passive: false });
+canvas.addEventListener('touchend', () => { touch = null; });
+
+// --- simulation --------------------------------------------------------------------
+function update(dt) {
+  if (game.screen !== 'play') return;
+  const { maze, player } = game;
+  const dashing = player.straight >= tunables.dashAfter;
+  game.dashing = dashing;
+  const speed = tunables.playerSpeed * (dashing ? tunables.dashMult : 1);
+  advance(player, speed * dt, playerChooser(maze, game.input), p => {
+    maze.pips.delete(p.x + ',' + p.y);
+  });
+  for (const g of game.ghosts) advance(g, tunables.ghostSpeed * g.row.speedMult * dt, g.choose);
+}
+
+// --- render ------------------------------------------------------------------------
+let view = { cell: 16, ox: 0, oy: 0 };
 function resize() {
-  canvas.width = innerWidth * devicePixelRatio;
-  canvas.height = innerHeight * devicePixelRatio;
+  const dpr = devicePixelRatio || 1;
+  canvas.width = Math.round(innerWidth * dpr);
+  canvas.height = Math.round(innerHeight * dpr);
+  if (!game.maze) return;
+  const top = 48 * dpr; // room for the Quit link
+  const cell = Math.floor(Math.min(canvas.width / game.maze.w, (canvas.height - top) / game.maze.h));
+  view = { cell, ox: Math.floor((canvas.width - cell * game.maze.w) / 2), oy: Math.floor(top + (canvas.height - top - cell * game.maze.h) / 2) };
 }
 addEventListener('resize', resize);
-resize();
 
-function frame() {
+function draw() {
   ctx.fillStyle = tunables.background;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = tunables.accent;
-  ctx.font = `${32 * devicePixelRatio}px system-ui`;
-  ctx.textAlign = 'center';
-  ctx.fillText('New DDGD game', canvas.width / 2, canvas.height / 2);
+  const { maze } = game;
+  if (!maze) return;
+  const { cell, ox, oy } = view;
+  ctx.fillStyle = tunables.wall;
+  for (let y = 0; y < maze.h; y++) for (let x = 0; x < maze.w; x++) {
+    if (maze.walls[y][x]) ctx.fillRect(ox + x * cell + 1, oy + y * cell + 1, cell - 2, cell - 2);
+  }
+  ctx.fillStyle = tunables.pip;
+  for (const k of maze.pips) {
+    const [x, y] = k.split(',').map(Number);
+    ctx.beginPath(); ctx.arc(ox + (x + 0.5) * cell, oy + (y + 0.5) * cell, cell * 0.12, 0, 7); ctx.fill();
+  }
+  for (const g of game.ghosts) blob(actorPos(g), g.row.color, 0.42, g.dir);
+  const pp = actorPos(game.player);
+  if (game.dashing) { // dash trail
+    const d = DIRS[game.player.dir];
+    for (let i = 1; i <= 3; i++) {
+      ctx.globalAlpha = 0.25 / i;
+      blob({ x: pp.x - d[0] * i * 0.45, y: pp.y - d[1] * i * 0.45 }, tunables.dashColor, 0.42);
+    }
+    ctx.globalAlpha = 1;
+  }
+  blob(pp, game.dashing ? tunables.dashColor : tunables.player, 0.42, game.player.dir);
+}
+function blob(p, color, r, dir) {
+  const { cell, ox, oy } = view;
+  const cx = ox + (p.x + 0.5) * cell, cy = oy + (p.y + 0.5) * cell;
+  ctx.fillStyle = color;
+  ctx.beginPath(); ctx.arc(cx, cy, cell * r, 0, 7); ctx.fill();
+  if (dir) { // eye shows heading
+    ctx.fillStyle = '#070b18';
+    ctx.beginPath(); ctx.arc(cx + DIRS[dir][0] * cell * 0.18, cy + DIRS[dir][1] * cell * 0.18 - cell * 0.05, cell * 0.08, 0, 7); ctx.fill();
+  }
+}
+
+startMaze(); // show the maze behind the title
+resize();
+let last = performance.now();
+function frame(now) {
+  update(Math.min(0.05, (now - last) / 1000));
+  last = now;
+  draw();
   requestAnimationFrame(frame);
 }
-frame();
+requestAnimationFrame(frame);
