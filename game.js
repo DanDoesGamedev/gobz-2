@@ -57,7 +57,7 @@ const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const $ = id => document.getElementById(id);
 
-const game = { screen: 'title', world: null, player: null, input: { want: null, held: [] }, dashing: false, dashT: 0, dashCd: 0, shootCd: 0, fireHeld: false, dashHeld: false, score: 0, depth: 0, seed: 0, level: 1, xp: 0, pips: 0, rerolls: 0, perks: [], pending: 0, offer: [], hp: 0, invuln: 0, time: 0, mutator: null, pickups: [], power: 0, shots: [], mines: [], rings: [], enemies: [], parts: [], shake: 0, lit: {}, amb: [], kills: 0, best: Number(localStorage.getItem('gobz:best')) || 0, cam: { x: 0, y: 0 } };
+const game = { screen: 'title', world: null, player: null, input: { want: null, held: [] }, dashing: false, dashT: 0, dashCd: 0, shootCd: 0, blastCd: 0, shield: false, shieldT: 0, fireHeld: false, dashHeld: false, blastHeld: false, score: 0, depth: 0, seed: 0, level: 1, xp: 0, pips: 0, rerolls: 0, perks: [], pending: 0, offer: [], hp: 0, invuln: 0, time: 0, mutator: null, pickups: [], power: 0, shots: [], mines: [], rings: [], enemies: [], parts: [], shake: 0, lit: {}, amb: [], kills: 0, best: Number(localStorage.getItem('gobz:best')) || 0, cam: { x: 0, y: 0 } };
 window.gobz = game; // for tests
 
 function newRun() {
@@ -68,7 +68,8 @@ function newRun() {
   game.player.moving = false;
   game.input.want = null; game.input.held = [];
   const ch = character();
-  Object.assign(game, { char: ch, score: 0, depth: 0, dashing: false, dashT: 0, dashCd: 0, shootCd: 0, level: 1, xp: 0, pips: 0, rerolls: tunables.rerolls, perks: ch.start.map(id => perkById[id]), pending: 0, offer: [] });
+  Object.assign(game, { char: ch, score: 0, depth: 0, dashing: false, dashT: 0, dashCd: 0, shootCd: 0, blastCd: 0, shieldT: 0, level: 1, xp: 0, pips: 0, rerolls: tunables.rerolls, perks: ch.start.map(id => perkById[id]), pending: 0, offer: [] });
+  game.shield = stat('shieldOn') > 0; hudKey = ''; $('treeView').hidden = true;
   Object.assign(game, { hp: stat('maxHp'), mutator: null, invuln: 0, pickups: [], power: 0, shots: [], mines: [], rings: [], enemies: [], parts: [], shake: 0, kills: 0 });
   game.lit = {}; game.amb = [];
   game.world.onLoad = spawnEnemies;
@@ -188,16 +189,29 @@ function shoot(pp, ang) { // the Shoot weapon: one shot, plus side shots from Tw
   game.shootCd = stat('shootCd'); game.fireTap = false; game.shootFlash = 0.15; audio.sfx('pick');
 }
 function startDash() {
-  if (game.dashCd > 0 || game.dashT > 0 || game.screen !== 'play') return;
+  if (stat('dashOn') <= 0 || game.dashCd > 0 || game.dashT > 0 || game.screen !== 'play') return;
   game.dashT = stat('dashTime'); game.dashCd = stat('dashCd'); audio.sfx('dash');
 }
 function endDash(q) {
   if (stat('dashShock') > 0) { ring(q.x, q.y, tunables.shockRadius); audio.sfx('hit'); for (const e of [...game.enemies]) if (Math.hypot(e.x - q.x, e.y - q.y) <= tunables.shockRadius) damageEnemy(e, stat('dashShock')); }
   if (stat('dashVolley') > 0) for (let k = 0; k < 4; k++) fireShot(q.x, q.y, k * Math.PI / 2, stat('shootDamage'));
 }
+function startBlast(pp) { // Active ability: ring that damages nearby enemies
+  if (stat('blastOn') <= 0 || game.blastCd > 0 || game.screen !== 'play') return;
+  game.blastCd = stat('blastCd'); ring(pp.x, pp.y, tunables.shockRadius); audio.sfx('hit'); game.shake = 0.15;
+  for (const e of [...game.enemies]) if (Math.hypot(e.x - pp.x, e.y - pp.y) <= tunables.shockRadius) damageEnemy(e, stat('blastDamage'));
+}
+function absorbHit() { // Defensive ability: Shield eats one hit
+  if (!game.shield) return false;
+  game.shield = false; game.shieldT = stat('shieldCd'); game.invuln = 0.6; ring(game.player.x, game.player.y, 1.2); audio.sfx('hit');
+  return true;
+}
 function updateWeapons(dt, pp) {
-  game.shootCd -= dt; game.dashCd -= dt;
-  if (game.shootCd <= 0) {
+  game.shootCd -= dt; game.dashCd -= dt; game.blastCd -= dt;
+  if (game.blastHeld || game.blastTap) startBlast(pp);
+  game.blastTap = false;
+  if (stat('shieldOn') > 0 && !game.shield && (game.shieldT -= dt) <= 0) { game.shield = true; audio.sfx('pick'); }
+  if (stat('shootOn') > 0 && game.shootCd <= 0) {
     let best = null, bd = tunables.autoRange;
     if (stat('autofire') > 0) for (const e of game.enemies) { const d = Math.hypot(e.x - pp.x, e.y - pp.y); if (d < bd) { bd = d; best = e; } }
     if (best) shoot(pp, Math.atan2(best.y - pp.y, best.x - pp.x));
@@ -223,8 +237,8 @@ function updateWeapons(dt, pp) {
   for (let i = game.mines.length - 1; i >= 0; i--) {
     const m = game.mines[i];
     if (!game.enemies.some(e => { const ep = actorPos(e); return Math.hypot(ep.x - m.x, ep.y - m.y) < 0.8; })) continue;
-    game.mines.splice(i, 1); ring(m.x, m.y, tunables.mineRadius); audio.sfx('hit');
-    for (const e of [...game.enemies]) { const ep = actorPos(e); if (Math.hypot(ep.x - m.x, ep.y - m.y) <= tunables.mineRadius) damageEnemy(e, tunables.mineDamage); }
+    game.mines.splice(i, 1); ring(m.x, m.y, stat('mineRadius')); audio.sfx('hit');
+    for (const e of [...game.enemies]) { const ep = actorPos(e); if (Math.hypot(ep.x - m.x, ep.y - m.y) <= stat('mineRadius')) damageEnemy(e, stat('mineDamage')); }
   }
   for (const r of game.rings) r.life -= dt;
   game.rings = game.rings.filter(r => r.life > 0);
@@ -240,7 +254,7 @@ function killEnemy(i, ep) {
     game.enemies.push(m);
   }
   burst(ep.x, ep.y, e.row.color, 16);
-  const rf = stat('killRefund'); game.dashCd -= rf; game.shootCd -= rf;
+  const rf = stat('killRefund'); game.dashCd -= rf; game.shootCd -= rf; game.blastCd -= rf;
   game.kills++; game.score += tunables.killScore; game.xp += tunables.killXp;
   hud();
 }
@@ -295,7 +309,7 @@ function gainPip() {
   game.pips++;
   if (game.pips % tunables.rerollEvery === 0) game.rerolls++;
   audio.sfx('pip');
-  const pr = stat('pipRefund'); game.dashCd -= pr; game.shootCd -= pr;
+  const pr = stat('pipRefund'); game.dashCd -= pr; game.shootCd -= pr; game.blastCd -= pr;
   if (stat('mineOn') > 0 && game.pips % tunables.mineEvery === 0) game.mines.push({ x: game.player.x, y: game.player.y });
   if (game.pips % tunables.heartEvery === 0) spawnPickup('heart');
   if (game.pips % tunables.powerEvery === 0) spawnPickup('power');
@@ -303,14 +317,28 @@ function gainPip() {
   while (game.xp >= xpNeeded(game.level)) { game.xp -= xpNeeded(game.level); game.level++; game.pending++; }
 }
 
+const SLOTS = [['movement', 'Movement'], ['weapon', 'Weapon'], ['body', 'Body'], ['defense', 'Defence'], ['active', 'Active']];
+const owned = id => game.perks.some(p => p.id === id);
+const rootOf = slot => game.perks.find(p => p.slot === slot && !p.requires);
+// A slot holds one root perk; its children (requires) are upgrades. Passives are unlimited.
+function perkState(p) {
+  if (owned(p.id)) return 'owned';
+  if (p.slot === 'passive') return 'open';
+  if (p.requires) return owned(p.requires) ? 'open' : 'locked';
+  return rootOf(p.slot) ? 'full' : 'open';
+}
+function eligible() {
+  const rows = perkRows.filter(p => perkState(p) === 'open');
+  return rows.length ? rows : perkRows.filter(p => p.slot === 'passive' && !owned(p.id));
+}
 function rollOffer() {
-  game.offer = [...perkRows].sort(() => Math.random() - 0.5).slice(0, 3);
+  game.offer = eligible().sort(() => Math.random() - 0.5).slice(0, 3);
   const box = $('perkChoices');
   box.replaceChildren(...game.offer.map(p => {
     const b = document.createElement('button');
     b.className = 'perk';
     b.dataset.perk = p.id;
-    b.innerHTML = `<b>${p.icon} ${p.name}</b><br><small>${p.text}</small>`;
+    b.innerHTML = `<b>${p.icon} ${p.name}</b> <small class="tag">${p.slot}${p.requires ? ' · ' + perkById[p.requires].name + ' upgrade' : ''}</small><br><small>${p.text}</small>`;
     b.addEventListener('click', () => pickPerk(p));
     return b;
   }));
@@ -328,12 +356,34 @@ function pickPerk(p) {
   audio.sfx('pick');
   game.perks.push(p); discover('perk:' + p.id, p.name);
   if (p.mods.maxHp) game.hp += p.mods.maxHp.add || 0;
+  if (p.mods.shieldOn) game.shield = true;
   game.pending--;
   $('perkPick').hidden = true;
   if (game.pending > 0) return openPerks();
   game.screen = 'play';
   hud();
 }
+// Tree screen: every perk by slot; owned / available / locked. Browse only; level-ups still offer 3 random available nodes.
+function renderTree() {
+  const node = p => { const st = perkState(p); return `<div class="node ${st}" title="${p.text}"><b>${p.icon} ${p.name}</b><small>${st === 'locked' ? 'needs ' + perkById[p.requires].name : st === 'full' ? 'slot full' : p.text}</small></div>`; };
+  const col = (title, rows, cls = '') => `<section class="${cls}"><h3>${title}</h3>${rows.join('')}</section>`;
+  const html = SLOTS.map(([slot, name]) => {
+    const roots = perkRows.filter(p => p.slot === slot && !p.requires);
+    const branches = roots.map(r => `<div class="branch">${node(r)}<div class="kids">${perkRows.filter(c => c.requires === r.id).map(node).join('')}</div></div>`);
+    return col(`${name} <em>${rootOf(slot) ? rootOf(slot).name : 'empty'}</em>`, branches);
+  });
+  html.push(col('Passive <em>unlimited</em>', perkRows.filter(p => p.slot === 'passive').map(node), 'wide'));
+  $('treeBody').innerHTML = html.join('');
+}
+let treeFrom = null;
+function toggleTree() {
+  if ($('treeView').hidden) {
+    if (game.screen !== 'play' && game.screen !== 'perk') return;
+    treeFrom = game.screen; game.screen = 'tree'; renderTree(); $('treeView').hidden = false;
+  } else if (game.screen === 'tree') { $('treeView').hidden = true; game.screen = treeFrom; }
+}
+$('btnTree').addEventListener('click', toggleTree);
+$('btnTreeClose').addEventListener('click', toggleTree);
 $('btnReroll').addEventListener('click', () => { if (game.rerolls > 0) { game.rerolls--; rollOffer(); } });
 
 let hudKey = '';
@@ -342,6 +392,7 @@ function hud() {
   const key = [game.level, Math.round(game.xp * 10), game.score, game.depth, game.perks.length, b0 && b0.id, game.hp, game.mutator && game.mutator.id].join('|');
   if (key === hudKey) return;
   hudKey = key;
+  for (const [id, st] of [['btnShoot', 'shootOn'], ['btnDash', 'dashOn'], ['btnBlast', 'blastOn']]) $(id).hidden = stat(st) <= 0;
   $('level').textContent = game.level;
   $('xpFill').style.width = Math.min(100, (game.xp / xpNeeded(game.level)) * 100) + '%';
   $('perkIcons').textContent = game.perks.map(p => p.icon).join('');
@@ -354,7 +405,7 @@ function hud() {
 
 // --- input: keyboard + touch swipe -------------------------------------------------
 const KEYS = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
-const SHOOT_KEYS = ['Space', 'KeyJ'], DASH_KEYS = ['ShiftLeft', 'ShiftRight', 'KeyK'];
+const SHOOT_KEYS = ['Space', 'KeyJ'], DASH_KEYS = ['ShiftLeft', 'ShiftRight', 'KeyK'], BLAST_KEYS = ['KeyE', 'KeyL'];
 function steer(dir) {
   game.input.want = dir;
   const p = game.player;
@@ -367,32 +418,36 @@ addEventListener('keydown', e => {
   }
   if (SHOOT_KEYS.includes(e.code)) { game.fireHeld = game.fireTap = true; e.preventDefault(); }
   if (DASH_KEYS.includes(e.code)) { game.dashHeld = true; startDash(); e.preventDefault(); }
+  if (BLAST_KEYS.includes(e.code)) { game.blastHeld = game.blastTap = true; e.preventDefault(); }
+  if (e.code === 'KeyT' || e.code === 'Tab') { toggleTree(); e.preventDefault(); }
   if ((e.code === 'Enter' || e.code === 'Space') && game.screen === 'title') play();
 });
 addEventListener('keyup', e => {
   if (KEYS[e.code]) { const h = game.input.held; game.input.held = h.filter(d => d !== KEYS[e.code]); game.input.want = game.input.held[game.input.held.length - 1] || null; }
   if (SHOOT_KEYS.includes(e.code)) game.fireHeld = false;
   if (DASH_KEYS.includes(e.code)) game.dashHeld = false;
+  if (BLAST_KEYS.includes(e.code)) game.blastHeld = false;
 });
-addEventListener('blur', () => { game.input.held = []; game.input.want = null; game.fireHeld = game.dashHeld = false; });
+addEventListener('blur', () => { game.input.held = []; game.input.want = null; game.fireHeld = game.dashHeld = game.blastHeld = false; });
 // Touch: hold and drag to move (release to stop); on-screen buttons for the weapons
-let touch = null;
-canvas.addEventListener('touchstart', e => { const t = e.touches[0]; touch = { x: t.clientX, y: t.clientY }; e.preventDefault(); }, { passive: false });
+let touch = null; // { id, x, y }: the finger that steers; other fingers are free for the buttons
+const findTouch = e => touch && [...e.changedTouches].find(t => t.identifier === touch.id);
+canvas.addEventListener('touchstart', e => { if (!touch) { const t = e.changedTouches[0]; touch = { id: t.identifier, x: t.clientX, y: t.clientY }; } e.preventDefault(); }, { passive: false });
 canvas.addEventListener('touchmove', e => {
-  if (!touch) return;
-  const t = e.touches[0], dx = t.clientX - touch.x, dy = t.clientY - touch.y;
-  if (Math.hypot(dx, dy) >= tunables.swipePx) {
-    steer(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'));
-    touch = { x: t.clientX, y: t.clientY }; // re-anchor so one long drag can steer repeatedly
-  }
-  e.preventDefault();
+  const t = findTouch(e); e.preventDefault();
+  if (!t) return;
+  const dx = t.clientX - touch.x, dy = t.clientY - touch.y, d = Math.hypot(dx, dy);
+  if (d < tunables.swipePx) return;
+  steer(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'));
+  const k = tunables.swipePx * 0.3 / d; // drag the anchor along, close behind the finger, so turning back needs only a short flick
+  touch.x = t.clientX - dx * k; touch.y = t.clientY - dy * k;
 }, { passive: false });
-const stopTouch = () => { touch = null; game.input.want = null; };
+const stopTouch = e => { if (findTouch(e)) { touch = null; game.input.want = null; } };
 canvas.addEventListener('touchend', stopTouch);
 canvas.addEventListener('touchcancel', stopTouch);
-for (const [id, key] of [['btnShoot', 'fireHeld'], ['btnDash', 'dashHeld']]) {
+for (const [id, key] of [['btnShoot', 'fireHeld'], ['btnDash', 'dashHeld'], ['btnBlast', 'blastHeld']]) {
   const b = $(id);
-  b.addEventListener('pointerdown', e => { game[key] = true; if (key === 'fireHeld') game.fireTap = true; else startDash(); e.preventDefault(); });
+  b.addEventListener('pointerdown', e => { game[key] = true; if (key === 'fireHeld') game.fireTap = true; else if (key === 'blastHeld') game.blastTap = true; else if (key === 'dashHeld') startDash(); e.preventDefault(); });
   for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => { game[key] = false; });
 }
 
@@ -446,7 +501,8 @@ function update(dt) {
   }
   game.power = Math.max(0, game.power - dt);
   if (here?.type === 'spikes' && spikeState(here) === 'up' && game.invuln <= 0 && game.power <= 0) {
-    game.hp--; game.invuln = stat('invuln'); game.shake = 0.25; audio.sfx('hit'); hud();
+    if (!absorbHit()) { game.hp--; game.invuln = stat('invuln'); game.shake = 0.25; audio.sfx('hit'); }
+    hud();
     if (game.hp <= 0) return gameOver();
   }
   for (let i = game.pickups.length - 1; i >= 0; i--) {
@@ -473,9 +529,10 @@ function update(dt) {
       if (e.hitCd > 0) continue;
       e.hp -= stat('dashDamage'); e.hitCd = tunables.hitCooldown;
       burst(ep.x, ep.y, e.row.color, 6); audio.sfx('kill');
-      if (e.body?.thorns && game.invuln <= 0) { game.hp -= e.body.thorns; game.invuln = stat('invuln'); game.shake = 0.25; audio.sfx('hit'); if (game.hp <= 0) { hud(); return gameOver(); } hud(); }
+      if (e.body?.thorns && game.invuln <= 0 && !absorbHit()) { game.hp -= e.body.thorns; game.invuln = stat('invuln'); game.shake = 0.25; audio.sfx('hit'); if (game.hp <= 0) { hud(); return gameOver(); } hud(); }
       if (e.hp <= 0) killEnemy(i, ep);
     } else if (game.invuln <= 0) { // otherwise contact hurts and the enemy survives
+      if (absorbHit()) continue;
       game.hp--; game.invuln = stat('invuln'); game.shake = 0.25; audio.sfx('hit');
       if (game.hp <= 0) { hud(); return gameOver(); }
       hud();
@@ -488,7 +545,7 @@ function update(dt) {
   game.shake = Math.max(0, game.shake - dt); game.shootFlash = Math.max(0, (game.shootFlash || 0) - dt);
   const lead = player.moving ? tunables.camLead * (game.dashing ? 1.5 : 1) : 0;
   const cdv = (v, m) => Math.max(0, Math.min(1, v / m)) * 360;
-  $('btnShoot').style.setProperty('--cd', cdv(game.shootCd, stat('shootCd')) + 'deg'); $('btnDash').style.setProperty('--cd', cdv(game.dashCd, stat('dashCd')) + 'deg');
+  $('btnShoot').style.setProperty('--cd', cdv(game.shootCd, stat('shootCd')) + 'deg'); $('btnDash').style.setProperty('--cd', cdv(game.dashCd, stat('dashCd')) + 'deg'); $('btnBlast').style.setProperty('--cd', cdv(game.blastCd, stat('blastCd')) + 'deg');
   const k = 1 - Math.exp(-tunables.camSmooth * dt);
   game.cam.x += (pp.x + d[0] * lead - game.cam.x) * k;
   game.cam.y += (pp.y + d[1] * lead - game.cam.y) * k;
@@ -623,6 +680,7 @@ function draw() {
   if (has('autofire')) { const a = tt2 * 3; ctx.fillStyle = '#22d3ee'; ctx.beginPath(); ctx.arc(Math.cos(a) * cell * 0.62, Math.sin(a) * cell * 0.62, cell * 0.1, 0, 7); ctx.fill(); }
   if (has('mineOn') || has('dashMines')) { ctx.fillStyle = '#ef4444'; for (let k = 0; k < 4; k++) { const a = k * 1.571 + 0.785; ctx.beginPath(); ctx.moveTo(Math.cos(a) * cell * 0.58, Math.sin(a) * cell * 0.58); ctx.lineTo(Math.cos(a + 0.2) * cell * 0.4, Math.sin(a + 0.2) * cell * 0.4); ctx.lineTo(Math.cos(a - 0.2) * cell * 0.4, Math.sin(a - 0.2) * cell * 0.4); ctx.fill(); } }
   if (has('dashShock') || has('shotShock')) { ctx.globalAlpha *= 0.5 + 0.3 * Math.sin(tt2 * 5); ctx.strokeStyle = '#fde68a'; ctx.beginPath(); ctx.arc(0, 0, cell * (0.55 + 0.05 * Math.sin(tt2 * 5)), 0, 7); ctx.stroke(); ctx.globalAlpha = game.invuln > 0 && Math.floor(game.invuln * 12) % 2 ? 0.35 : 1; }
+  if (game.shield) { ctx.globalAlpha *= 0.6; ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = lw * 1.5; ctx.beginPath(); ctx.arc(0, 0, cell * 0.7, 0, 7); ctx.stroke(); ctx.globalAlpha = game.invuln > 0 && Math.floor(game.invuln * 12) % 2 ? 0.35 : 1; ctx.lineWidth = lw; }
   if (has('dashVolley')) { ctx.fillStyle = '#f472b6'; for (let k = 0; k < 4; k++) { const a = k * 1.571; ctx.fillRect(Math.cos(a) * cell * 0.45 - cell * 0.05, Math.sin(a) * cell * 0.45 - cell * 0.05, cell * 0.1, cell * 0.1); } }
   if (stat('dashMult') > tunables.dashMult || stat('dashCd') < tunables.dashCd) { ctx.fillStyle = tunables.dashColor; ctx.beginPath(); ctx.moveTo(-d[0] * cell * 0.62, -d[1] * cell * 0.62); ctx.lineTo(-d[0] * cell * 0.38 - d[1] * cell * 0.12, -d[1] * cell * 0.38 + d[0] * cell * 0.12); ctx.lineTo(-d[0] * cell * 0.38 + d[1] * cell * 0.12, -d[1] * cell * 0.38 - d[0] * cell * 0.12); ctx.fill(); }
   ctx.restore();
@@ -677,7 +735,7 @@ function openLibrary() {
     head('Mutators'),
     grid(...mutRows.map(m => card(seen.has('mut:' + m.id), glyph(m.icon || '✦', '#c084fc'), m.name, 'Random biome change', m.text))),
     head('Perks'),
-    grid(...perkRows.map(p => card(seen.has('perk:' + p.id), glyph(p.icon), p.name, p.synergy ? 'Synergy: ' + p.synergy : 'Upgrade', p.text))));
+    grid(...perkRows.map(p => card(seen.has('perk:' + p.id), glyph(p.icon), p.name, p.synergy ? 'Synergy: ' + p.synergy : p.slot[0].toUpperCase() + p.slot.slice(1) + (p.requires ? ' upgrade' : ''), p.text))));
   $('libCount').textContent = `${[...seen].filter(known).length}/${libTotal()}`;
   $('library').hidden = false;
 }

@@ -1,5 +1,29 @@
 [
  {
+  "id": "dash",
+  "icon": "»",
+  "name": "Dash",
+  "text": "Unlocks Dash (Shift / K): burst of speed that smashes enemies",
+  "slot": "movement",
+  "mods": {
+   "dashOn": {
+    "add": 1
+   }
+  }
+ },
+ {
+  "id": "shoot",
+  "icon": "●",
+  "name": "Shoot",
+  "text": "Unlocks Shoot (Space / J): fire the way you face",
+  "slot": "weapon",
+  "mods": {
+   "shootOn": {
+    "add": 1
+   }
+  }
+ },
+ {
   "id": "quickdash",
   "icon": "🔥",
   "name": "Quick Dash",
@@ -8,7 +32,9 @@
    "dashCd": {
     "mul": 0.75
    }
-  }
+  },
+  "slot": "movement",
+  "requires": "dash"
  },
  {
   "id": "longdash",
@@ -19,7 +45,9 @@
    "dashTime": {
     "add": 0.15
    }
-  }
+  },
+  "slot": "movement",
+  "requires": "dash"
  },
  {
   "id": "afterburn",
@@ -30,7 +58,9 @@
    "dashMult": {
     "add": 0.4
    }
-  }
+  },
+  "slot": "movement",
+  "requires": "dash"
  },
  {
   "id": "heavy",
@@ -45,7 +75,8 @@
     "mul": 1.5
    }
   },
-  "synergy": "Dash + Shoot"
+  "synergy": "Dash + Shoot",
+  "slot": "passive"
  },
  {
   "id": "lance",
@@ -56,7 +87,9 @@
    "dashReach": {
     "add": 0.5
    }
-  }
+  },
+  "slot": "movement",
+  "requires": "dash"
  },
  {
   "id": "shockwave",
@@ -67,7 +100,9 @@
    "dashShock": {
     "add": 1
    }
-  }
+  },
+  "slot": "movement",
+  "requires": "dash"
  },
  {
   "id": "trailmine",
@@ -79,7 +114,9 @@
     "add": 1
    }
   },
-  "synergy": "Dash + Mines"
+  "synergy": "Dash + Mines",
+  "slot": "movement",
+  "requires": "dash"
  },
  {
   "id": "volley",
@@ -91,7 +128,9 @@
     "add": 1
    }
   },
-  "synergy": "Dash + Shoot"
+  "synergy": "Dash + Shoot",
+  "slot": "movement",
+  "requires": "dash"
  },
  {
   "id": "rapid",
@@ -102,7 +141,9 @@
    "shootCd": {
     "mul": 0.7
    }
-  }
+  },
+  "slot": "weapon",
+  "requires": "shoot"
  },
  {
   "id": "autofire",
@@ -113,7 +154,9 @@
    "autofire": {
     "add": 1
    }
-  }
+  },
+  "slot": "weapon",
+  "requires": "shoot"
  },
  {
   "id": "twin",
@@ -124,7 +167,9 @@
    "splitShots": {
     "add": 2
    }
-  }
+  },
+  "slot": "weapon",
+  "requires": "shoot"
  },
  {
   "id": "pierce",
@@ -135,7 +180,9 @@
    "pierce": {
     "add": 1
    }
-  }
+  },
+  "slot": "weapon",
+  "requires": "shoot"
  },
  {
   "id": "shockshot",
@@ -147,7 +194,9 @@
     "add": 1
    }
   },
-  "synergy": "Shoot + Shockwave"
+  "synergy": "Shoot + Shockwave",
+  "slot": "weapon",
+  "requires": "shoot"
  },
  {
   "id": "mine",
@@ -158,7 +207,8 @@
    "mineOn": {
     "add": 1
    }
-  }
+  },
+  "slot": "defense"
  },
  {
   "id": "refund",
@@ -170,7 +220,8 @@
     "add": 0.6
    }
   },
-  "synergy": "Dash + Shoot"
+  "synergy": "Dash + Shoot",
+  "slot": "passive"
  },
  {
   "id": "pipcharge",
@@ -182,7 +233,8 @@
     "add": 0.1
    }
   },
-  "synergy": "Dash + Shoot"
+  "synergy": "Dash + Shoot",
+  "slot": "passive"
  },
  {
   "id": "longlegs",
@@ -193,7 +245,8 @@
    "playerSpeed": {
     "mul": 1.1
    }
-  }
+  },
+  "slot": "movement"
  },
  {
   "id": "magnet",
@@ -204,7 +257,8 @@
    "magnet": {
     "add": 1
    }
-  }
+  },
+  "slot": "body"
  },
  {
   "id": "lucky",
@@ -215,7 +269,8 @@
    "xpMul": {
     "mul": 1.25
    }
-  }
+  },
+  "slot": "passive"
  },
  {
   "id": "heart",
@@ -226,7 +281,8 @@
    "maxHp": {
     "add": 1
    }
-  }
+  },
+  "slot": "body"
  },
  {
   "id": "thick",
@@ -236,6 +292,77 @@
   "mods": {
    "invuln": {
     "add": 0.8
+   }
+  },
+  "slot": "body",
+  "requires": "heart"
+ },
+ {
+  "id": "shield",
+  "icon": "🔰",
+  "name": "Shield",
+  "text": "Blocks one hit, recharges after 12s",
+  "slot": "defense",
+  "mods": {
+   "shieldOn": {
+    "add": 1
+   }
+  }
+ },
+ {
+  "id": "quickshield",
+  "icon": "⏩",
+  "name": "Quick Shield",
+  "text": "Shield recharges 40% faster",
+  "slot": "defense",
+  "requires": "shield",
+  "mods": {
+   "shieldCd": {
+    "mul": 0.6
+   }
+  }
+ },
+ {
+  "id": "bigmine",
+  "icon": "🎇",
+  "name": "Big Mines",
+  "text": "Mine blasts reach further and hit harder",
+  "slot": "defense",
+  "requires": "mine",
+  "mods": {
+   "mineRadius": {
+    "add": 0.8
+   },
+   "mineDamage": {
+    "add": 1
+   }
+  }
+ },
+ {
+  "id": "blast",
+  "icon": "🌀",
+  "name": "Blast",
+  "text": "Unlocks Blast (E / L): ring that hits nearby enemies, 8s cooldown",
+  "slot": "active",
+  "mods": {
+   "blastOn": {
+    "add": 1
+   }
+  }
+ },
+ {
+  "id": "bigblast",
+  "icon": "🌋",
+  "name": "Big Blast",
+  "text": "Blast hits harder and recharges 30% faster",
+  "slot": "active",
+  "requires": "blast",
+  "mods": {
+   "blastDamage": {
+    "add": 2
+   },
+   "blastCd": {
+    "mul": 0.7
    }
   }
  }

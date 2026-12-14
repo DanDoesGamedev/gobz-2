@@ -3,7 +3,7 @@
   "id": "sammy",
   "name": "Standard Sammy",
   "color": "#84cc16",
-  "text": "Levels up faster",
+  "text": "Plain Pac-Man, levels up faster",
   "start": [
    "lucky"
   ]
@@ -14,6 +14,7 @@
   "color": "#fb923c",
   "text": "Quick Dash + Long Dash",
   "start": [
+   "dash",
    "quickdash",
    "longdash"
   ],
@@ -25,8 +26,9 @@
   "id": "eyesac",
   "name": "Eyesac",
   "color": "#38bdf8",
-  "text": "Starts with Autofire",
+  "text": "Shoot + Autofire",
   "start": [
+   "shoot",
    "autofire"
   ],
   "unlock": {
