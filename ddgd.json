@@ -1,9 +1,9 @@
 {
   "title": "Gobz",
   "tag": "Pac-Man roguelike · browser",
-  "detail": "Endless procedural maze through four biomes. Chain dashes, kill monsters, level up on pips.",
+  "detail": "Endless procedural maze: dash into monsters, level up on pips, unlock characters, survive biomes and mutators.",
   "status": "live",
-  "version": "1.1",
+  "version": "1.2",
   "order": 100,
   "shots": {
     "steps": [
