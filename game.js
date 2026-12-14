@@ -57,7 +57,7 @@ const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const $ = id => document.getElementById(id);
 
-const game = { screen: 'title', world: null, player: null, input: { want: null, held: [] }, dashing: false, dashT: 0, dashCd: 0, shootCd: 0, fireHeld: false, dashHeld: false, score: 0, depth: 0, seed: 0, level: 1, xp: 0, pips: 0, rerolls: 0, perks: [], pending: 0, offer: [], hp: 0, invuln: 0, time: 0, mutator: null, pickups: [], power: 0, shots: [], mines: [], rings: [], enemies: [], parts: [], shake: 0, kills: 0, best: Number(localStorage.getItem('gobz:best')) || 0, cam: { x: 0, y: 0 } };
+const game = { screen: 'title', world: null, player: null, input: { want: null, held: [] }, dashing: false, dashT: 0, dashCd: 0, shootCd: 0, fireHeld: false, dashHeld: false, score: 0, depth: 0, seed: 0, level: 1, xp: 0, pips: 0, rerolls: 0, perks: [], pending: 0, offer: [], hp: 0, invuln: 0, time: 0, mutator: null, pickups: [], power: 0, shots: [], mines: [], rings: [], enemies: [], parts: [], shake: 0, lit: {}, amb: [], kills: 0, best: Number(localStorage.getItem('gobz:best')) || 0, cam: { x: 0, y: 0 } };
 window.gobz = game; // for tests
 
 function newRun() {
@@ -70,10 +70,55 @@ function newRun() {
   const ch = character();
   Object.assign(game, { char: ch, score: 0, depth: 0, dashing: false, dashT: 0, dashCd: 0, shootCd: 0, level: 1, xp: 0, pips: 0, rerolls: tunables.rerolls, perks: ch.start.map(id => perkById[id]), pending: 0, offer: [] });
   Object.assign(game, { hp: stat('maxHp'), mutator: null, invuln: 0, pickups: [], power: 0, shots: [], mines: [], rings: [], enemies: [], parts: [], shake: 0, kills: 0 });
+  game.lit = {}; game.amb = [];
   game.world.onLoad = spawnEnemies;
   game.world.onUnload = c => { game.enemies = game.enemies.filter(e => e.chunk !== c.cx + ',' + c.cy); };
   game.world.around(3, 3, tunables.loadRadius, tunables.keepRadius);
   game.cam = { x: 3, y: 3 };
+}
+
+// --- biome look: muting, animated colour grade and ambient particles ------------------
+const shadeCache = new Map();
+function shade(hex, lit) { // lit 0 = grey and dim, 1 = full colour
+  const k = hex + Math.round(lit * 24);
+  let v = shadeCache.get(k);
+  if (!v) {
+    const n = parseInt(hex.slice(1, 7), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255, grey = (r + g + b) / 3, br = 0.4 + 0.6 * lit;
+    const f = c => Math.round((grey + (c - grey) * lit) * br);
+    v = `rgb(${f(r)},${f(g)},${f(b)})`; shadeCache.set(k, v);
+  }
+  return v;
+}
+function biomeLit(b) { return game.lit[b.id] ?? tunables.mutedLit; }
+function updateAmbient(dt) {
+  const w = game.world, cur = w.biomeAtTile(Math.round(game.player.x), Math.round(game.player.y));
+  for (const b of biomes) { const goal = b.id === cur.id ? 1 : tunables.mutedLit, v = game.lit[b.id] ?? goal; game.lit[b.id] = v + (goal - v) * Math.min(1, dt * tunables.litSpeed); }
+  const halfW = canvas.width / cell / 2 + 1, halfH = canvas.height / cell / 2 + 1;
+  if (game.amb.length < tunables.ambientMax && Math.random() < dt * 40) {
+    const x = game.cam.x + (Math.random() * 2 - 1) * halfW, y = game.cam.y + (Math.random() * 2 - 1) * halfH, b = w.biomeAtTile(Math.round(x), Math.round(y));
+    if (b.fx && !w.isWall(Math.round(x), Math.round(y))) {
+      const sp = b.fx.speed, p = b.fx.particle, life = 2.5 + Math.random() * 2;
+      const o = { x, y, life, max: life, biome: b, kind: p, ph: Math.random() * 6, vx: 0, vy: 0 };
+      if (p === 'spores') { o.vx = (Math.random() - 0.5) * 0.3; o.vy = -0.2 * sp; }
+      else if (p === 'wisps') { o.vx = 0.3 * (Math.random() - 0.5); o.vy = -0.15; }
+      else if (p === 'embers') { o.vx = (Math.random() - 0.5) * 0.6; o.vy = -(0.8 + Math.random()) * sp; }
+      else { o.vx = -0.4; o.vy = (0.6 + Math.random() * 0.5) * sp; } // snow
+      game.amb.push(o);
+    }
+  }
+  for (const q of game.amb) { q.life -= dt; q.x += (q.vx + Math.sin(game.time * 1.5 + q.ph) * 0.25) * dt; q.y += q.vy * dt; }
+  game.amb = game.amb.filter(q => q.life > 0);
+}
+function drawAmbient(ox, oy) {
+  const cols = { spores: '#bef264', wisps: '#c4b5fd', embers: '#fb923c', snow: '#f0f9ff' };
+  for (const q of game.amb) {
+    const a = Math.min(1, q.life / 0.8, (q.max - q.life) / 0.6) * (0.25 + 0.75 * biomeLit(q.biome));
+    const x = ox + (q.x + 0.5) * cell, y = oy + (q.y + 0.5) * cell;
+    ctx.globalAlpha = a * (q.kind === 'embers' ? 0.6 + 0.4 * Math.sin(q.ph + game.time * 12) : 0.85);
+    ctx.fillStyle = cols[q.kind];
+    if (q.kind === 'wisps') { halo('#c4b5fd', x, y, cell * 0.5); } else { ctx.beginPath(); ctx.arc(x, y, cell * (q.kind === 'snow' ? 0.06 : q.kind === 'embers' ? 0.05 : 0.07), 0, 7); ctx.fill(); }
+  }
+  ctx.globalAlpha = 1;
 }
 
 function spikeState(trap) {
@@ -439,6 +484,7 @@ function update(dt) {
   for (const q of game.parts) { q.x += q.vx * dt; q.y += q.vy * dt; q.life -= dt; }
   game.parts = game.parts.filter(q => q.life > 0);
   updateWeapons(dt, pp);
+  updateAmbient(dt);
   game.shake = Math.max(0, game.shake - dt); game.shootFlash = Math.max(0, (game.shootFlash || 0) - dt);
   const lead = player.moving ? tunables.camLead * (game.dashing ? 1.5 : 1) : 0;
   const cdv = (v, m) => Math.max(0, Math.min(1, v / m)) * 360;
@@ -498,18 +544,19 @@ function draw() {
   const x0 = Math.floor(-ox / cell), x1 = Math.ceil((canvas.width - ox) / cell);
   const y0 = Math.floor(-oy / cell), y1 = Math.ceil((canvas.height - oy) / cell);
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-    const c = world.chunkAt(x, y), b = c.biome, px = ox + x * cell, py = oy + y * cell;
+    const c = world.chunkAt(x, y), b = c.biome, px = ox + x * cell, py = oy + y * cell, lit = biomeLit(b);
     if (world.isWall(x, y)) {
-      ctx.fillStyle = b.wall; ctx.fillRect(px, py, cell, cell);
+      ctx.fillStyle = shade(b.wall, lit); ctx.fillRect(px, py, cell, cell);
       // only outline where the wall meets floor, so wall blocks read as one solid shape
-      ctx.fillStyle = b.edge; ctx.globalAlpha = 0.7; const lw = Math.max(1, Math.round(cell / 14));
+      ctx.fillStyle = shade(b.edge, lit); ctx.globalAlpha = 0.7; const lw = Math.max(1, Math.round(cell / 14));
       if (!world.isWall(x, y - 1)) ctx.fillRect(px, py, cell, lw);
       if (!world.isWall(x, y + 1)) ctx.fillRect(px, py + cell - lw, cell, lw);
       if (!world.isWall(x - 1, y)) ctx.fillRect(px, py, lw, cell);
       if (!world.isWall(x + 1, y)) ctx.fillRect(px + cell - lw, py, lw, cell);
       ctx.globalAlpha = 1;
     } else {
-      ctx.fillStyle = b.floor; ctx.fillRect(px, py, cell, cell);
+      ctx.fillStyle = shade(b.floor, lit); ctx.fillRect(px, py, cell, cell);
+      if (b.fx) { ctx.globalAlpha = b.fx.shimmer * lit * (0.5 + 0.5 * Math.sin(game.time * 1.6 * b.fx.speed + x * 0.9 + y * 0.6)); ctx.fillStyle = b.fx.tint; ctx.fillRect(px, py, cell, cell); ctx.globalAlpha = 1; }
       const trap = c.traps.get(x + ',' + y);
       if (trap) {
         if (trap.type === 'goo') { ctx.fillStyle = b.edge; ctx.globalAlpha = 0.28; ctx.beginPath(); ctx.arc(px + cell / 2, py + cell / 2, cell * 0.42, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
@@ -521,13 +568,14 @@ function draw() {
         }
       }
       if (c.pips.has(x + ',' + y)) {
-        ctx.fillStyle = b.pip;
-        halo(b.pip, px + cell / 2, py + cell / 2, cell * 0.45);
+        ctx.fillStyle = shade(b.pip, Math.max(lit, 0.6));
+        ctx.globalAlpha = 0.35 + 0.65 * lit; halo(b.pip, px + cell / 2, py + cell / 2, cell * 0.45); ctx.globalAlpha = 1;
         ctx.beginPath(); ctx.arc(px + cell / 2, py + cell / 2, cell * 0.11, 0, 7); ctx.fill();
       }
     }
   }
   const tt = performance.now() / 1000;
+  drawAmbient(ox, oy);
   for (const m of game.mines) { const mx = ox + (m.x + 0.5) * cell, my = oy + (m.y + 0.5) * cell; ctx.fillStyle = Math.sin(tt * 8) > 0 ? '#ef4444' : '#7f1d1d'; ctx.beginPath(); ctx.moveTo(mx, my - cell * 0.22); ctx.lineTo(mx + cell * 0.22, my); ctx.lineTo(mx, my + cell * 0.22); ctx.lineTo(mx - cell * 0.22, my); ctx.fill(); }
   for (const s of game.shots) { halo('#fff7ae', ox + (s.x + 0.5) * cell, oy + (s.y + 0.5) * cell, cell * 0.6); ctx.fillStyle = '#fff7ae'; ctx.beginPath(); ctx.arc(ox + (s.x + 0.5) * cell, oy + (s.y + 0.5) * cell, cell * 0.12, 0, 7); ctx.fill(); }
   for (const r of game.rings) { ctx.strokeStyle = '#fde68a'; ctx.globalAlpha = r.life / 0.35; ctx.lineWidth = Math.max(2, cell / 8); ctx.beginPath(); ctx.arc(ox + (r.x + 0.5) * cell, oy + (r.y + 0.5) * cell, cell * r.r * (1.3 - r.life / 0.35), 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }

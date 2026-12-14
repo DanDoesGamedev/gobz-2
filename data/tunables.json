@@ -82,5 +82,8 @@
   "lightRadius": 6.5,
   "lightDark": 0.8,
   "enemyLight": 1.6,
-  "modLight": 3.4
+  "modLight": 3.4,
+  "mutedLit": 0.3,
+  "litSpeed": 2.5,
+  "ambientMax": 120
 }
