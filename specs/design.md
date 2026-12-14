@@ -11,7 +11,7 @@
 ## 1. Core loop
 Move through the endless maze → eat pips (XP) → level up → pick 1 of 3 perks (reroll available) → go deeper (new biome, harder enemies) → die → score, best, seed.
 
-- **Hook:** 3 straight tiles = dash (speed ×1.7). Any turn, stop or reverse resets it. Dashing through an enemy destroys it for free.
+- **Hook:** 3 straight tiles = dash (speed ×1.7). Straight tiles build momentum; turns cost some, reversing or stopping resets it. Dashing through an enemy destroys it for free.
 - **Fail state:** lose all hearts. **No win state yet** (endless): see question #16.
 
 ## 2. World
