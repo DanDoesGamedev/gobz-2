@@ -32,7 +32,7 @@ Move through the endless maze → eat pips (XP) → level up → pick 1 of 3 per
 
 ## 4. Rules
 - Pip = 10 score and 1 XP. Level n needs `10 + 6(n-1)` XP. Rerolls: 3, +1 per 100 pips.
-- Enemy contact: destroyed; costs a heart unless dashing or invulnerable (1.2s after a hit). Provisional (see #17).
+- Enemy contact (not dashing): costs a heart (1.2s invulnerability after), enemy survives. Dashing into an enemy damages it (dashDamage vs hp 1–4) and costs nothing. Weapons and powerups come next.
 - Enemies spawn when their chunk generates; count and speed rise with ring.
 
 ## 5. Screens

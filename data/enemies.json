@@ -1,9 +1,79 @@
 [
-  { "id": "slime",  "name": "Slime",  "color": "#4ade80", "behaviour": "wander", "speed": 4.5,  "sight": 0,  "ahead": 0 },
-  { "id": "bat",    "name": "Bat",    "color": "#a3e635", "behaviour": "wander", "speed": 7.5,  "sight": 0,  "ahead": 0 },
-  { "id": "skull",  "name": "Skull",  "color": "#e5e7eb", "behaviour": "chase",  "speed": 6.5,  "sight": 8,  "ahead": 0 },
-  { "id": "wraith", "name": "Wraith", "color": "#a78bfa", "behaviour": "ambush", "speed": 6.5,  "sight": 10, "ahead": 4 },
-  { "id": "imp",    "name": "Imp",    "color": "#fb923c", "behaviour": "chase",  "speed": 8,    "sight": 10, "ahead": 0 },
-  { "id": "lurker", "name": "Lurker", "color": "#ef4444", "behaviour": "lurk",   "speed": 10,   "sight": 6,  "ahead": 0 },
-  { "id": "golem",  "name": "Golem",  "color": "#bae6fd", "behaviour": "chase",  "speed": 5.2,  "sight": 7,  "ahead": 0 }
+  {
+    "id": "slime",
+    "name": "Slime",
+    "color": "#4ade80",
+    "behaviour": "wander",
+    "speed": 4.5,
+    "sight": 0,
+    "ahead": 0,
+    "hp": 1,
+    "desc": "Wanders at random and never hunts you. Slow: just keep moving."
+  },
+  {
+    "id": "bat",
+    "name": "Bat",
+    "color": "#a3e635",
+    "behaviour": "wander",
+    "speed": 7.5,
+    "sight": 0,
+    "ahead": 0,
+    "hp": 1,
+    "desc": "Wanders at random, but fast and twitchy. Hard to predict, easy to outrun while dashing."
+  },
+  {
+    "id": "skull",
+    "name": "Skull",
+    "color": "#e5e7eb",
+    "behaviour": "chase",
+    "speed": 6.5,
+    "sight": 8,
+    "ahead": 0,
+    "hp": 2,
+    "desc": "Hunts you when you are within 8 tiles; wanders otherwise. Steady speed."
+  },
+  {
+    "id": "wraith",
+    "name": "Wraith",
+    "color": "#a78bfa",
+    "behaviour": "ambush",
+    "speed": 6.5,
+    "sight": 10,
+    "ahead": 4,
+    "hp": 2,
+    "desc": "Within 10 tiles it aims 4 tiles ahead of you to cut you off. Change direction to shake it."
+  },
+  {
+    "id": "imp",
+    "name": "Imp",
+    "color": "#fb923c",
+    "behaviour": "chase",
+    "speed": 8,
+    "sight": 10,
+    "ahead": 0,
+    "hp": 2,
+    "desc": "Fast hunter, sees you from 10 tiles. Only a dash outruns it."
+  },
+  {
+    "id": "lurker",
+    "name": "Lurker",
+    "color": "#ef4444",
+    "behaviour": "lurk",
+    "speed": 10,
+    "sight": 6,
+    "ahead": 0,
+    "hp": 3,
+    "desc": "Sleeps until you come within 6 tiles, then bursts after you very fast. Do not wake it."
+  },
+  {
+    "id": "golem",
+    "name": "Golem",
+    "color": "#bae6fd",
+    "behaviour": "chase",
+    "speed": 5.2,
+    "sight": 7,
+    "ahead": 0,
+    "hp": 4,
+    "desc": "Slow, heavy hunter with a lot of health. Dash through it repeatedly or just walk away."
+  }
 ]

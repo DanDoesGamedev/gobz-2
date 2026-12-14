@@ -37,5 +37,7 @@
   "activeTiles": 24,
   "killScore": 50,
   "killXp": 4,
-  "dashTurnLoss": 2
+  "dashTurnLoss": 2,
+  "dashDamage": 1,
+  "hitCooldown": 0.35
 }
