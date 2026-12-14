@@ -86,5 +86,16 @@
         "add": -1
       }
     }
+  },
+  {
+    "id": "heavy",
+    "icon": "💥",
+    "name": "Heavy Dash",
+    "text": "Dashing hits for +1 damage",
+    "mods": {
+      "dashDamage": {
+        "add": 1
+      }
+    }
   }
 ]

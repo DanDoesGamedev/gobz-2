@@ -43,11 +43,21 @@ function spawnEnemies(c) {
     const row = enemyById[pool[Math.floor(rnd() * pool.length)]];
     const e = makeActor(t, ['up', 'down', 'left', 'right'][Math.floor(rnd() * 4)]);
     e.row = row;
+    e.hp = row.hp;
+    e.hitCd = 0;
     e.chunk = c.cx + ',' + c.cy;
     e.speed = row.speed * Math.min(tunables.enemyRingSpeedMax, 1 + tunables.enemyRingSpeed * c.ring);
     e.choose = enemyChooser(game.world, row, () => ({ x: game.player.x, y: game.player.y, dir: game.player.dir }));
     game.enemies.push(e);
   }
+}
+
+function killEnemy(i, ep) {
+  const e = game.enemies[i];
+  game.enemies.splice(i, 1);
+  burst(ep.x, ep.y, e.row.color, 16);
+  game.kills++; game.score += tunables.killScore; game.xp += tunables.killXp;
+  hud();
 }
 
 function burst(x, y, color, n) {
@@ -206,17 +216,18 @@ function update(dt) {
   }
   for (let i = game.enemies.length - 1; i >= 0; i--) {
     const e = game.enemies[i], ep = actorPos(e);
+    e.hitCd = Math.max(0, e.hitCd - dt);
     if (Math.hypot(ep.x - pp.x, ep.y - pp.y) >= tunables.hitRadius) continue;
-    game.enemies.splice(i, 1);
-    burst(ep.x, ep.y, e.row.color, 14);
-    game.kills++;
-    audio.sfx('kill');
-    if (game.dashing) { game.score += tunables.killScore; game.xp += tunables.killXp; }
-    else if (game.invuln <= 0) {
+    if (game.dashing) { // dashing is the attack: it damages, you take nothing
+      if (e.hitCd > 0) continue;
+      e.hp -= stat('dashDamage'); e.hitCd = tunables.hitCooldown;
+      burst(ep.x, ep.y, e.row.color, 6); audio.sfx('kill');
+      if (e.hp <= 0) killEnemy(i, ep);
+    } else if (game.invuln <= 0) { // otherwise contact hurts and the enemy survives
       game.hp--; game.invuln = stat('invuln'); game.shake = 0.25; audio.sfx('hit');
       if (game.hp <= 0) { hud(); return gameOver(); }
+      hud();
     }
-    hud();
   }
   for (const q of game.parts) { q.x += q.vx * dt; q.y += q.vy * dt; q.life -= dt; }
   game.parts = game.parts.filter(q => q.life > 0);
