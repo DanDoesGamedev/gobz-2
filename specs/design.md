@@ -4,7 +4,7 @@
 
 | Status | Size | Players | Stack | Based on |
 |---|---|---|---|---|
-| live 1.1 | weekend + rebuild | solo | Vanilla JS + canvas + WebAudio | Pac-Man; old `gobz`, `gobz_2024`, Gobz OGAM; Drive "Gobz (Puckmazer) Design Document" |
+| live 1.2 | weekend + rebuild | solo | Vanilla JS + canvas + WebAudio | Pac-Man; old `gobz`, `gobz_2024`, Gobz OGAM; Drive "Gobz (Puckmazer) Design Document" |
 
 **Kill if:** the dash isn't satisfying with no perks.
 
@@ -12,7 +12,7 @@
 Move through the endless maze → eat pips (XP) → level up → pick 1 of 3 perks (reroll available) → go deeper (new biome, harder enemies) → die → score, best, seed.
 
 - **Hook:** 3 straight tiles = dash (speed ×1.7). Straight tiles build momentum; turns cost some, reversing or stopping resets it. Dashing through an enemy destroys it for free.
-- **Fail state:** lose all hearts. **No win state yet** (endless): see question #16.
+- **Fail state:** lose all hearts. **Endless by design** (answer on #16, Nova Drift as the inspiration).
 
 ## 2. World
 - Chunks of 7×7 tiles; each is a 5×5 room template (`data/rooms.json`, rotated/mirrored) inside a wall ring with a door in the middle of each edge.
@@ -24,16 +24,23 @@ Move through the endless maze → eat pips (XP) → level up → pick 1 of 3 per
 ## 3. Content as data
 | File | One row is | Key fields |
 |---|---|---|
-| `data/rooms.json` | a room template | `rows` (5×5, `#` wall), `weight` |
-| `data/biomes.json` | a biome | colours, `enemies` (ids), `music` (bpm, root, scale, wave, prog) |
-| `data/enemies.json` | an enemy | `behaviour` (wander/chase/ambush/lurk), `speed`, `sight`, `ahead`, `color` |
-| `data/perks.json` | a perk | `mods` (stat → add/mul): playerSpeed, dashAfter, dashMult, magnet, xpMul, maxHp, invuln |
-| `data/tunables.json` | feel constants | speeds, XP curve, hearts, spawn density, camera |
+| `data/rooms.json` | a room template | `rows` (5×5), `weight` |
+| `data/biomes.json` | a biome | colours, `enemies`, `traps`, `music` |
+| `data/enemies.json` | an enemy | `behaviour`, `speed`, `sight`, `hp`, `desc` |
+| `data/bodies.json` | an enemy body ability | Spiky, Charger, Blinker, Splitter |
+| `data/perks.json` | a perk | `mods` (stat add/mul) or `weapon` tag |
+| `data/characters.json` | a character | `start` perks, `unlock` goal |
+| `data/mutators.json` | a mutator | speed/xp multipliers, `behaviour`, `dark` |
+| `data/tunables.json` | feel constants | speeds, XP curve, hearts, spawn rates, camera |
 
 ## 4. Rules
-- Pip = 10 score and 1 XP. Level n needs `10 + 6(n-1)` XP. Rerolls: 3, +1 per 100 pips.
-- Enemy contact (not dashing): costs a heart (1.2s invulnerability after), enemy survives. Dashing into an enemy damages it (dashDamage vs hp 1–4) and costs nothing. Weapons and powerups come next.
-- Enemies spawn when their chunk generates; count and speed rise with ring.
+- Pip = 10 score and 1 XP; level n needs `10 + 6(n-1)` XP (×mutator). Rerolls: 3, +1 per 100 pips.
+- **Dash momentum**: straight tiles build it; a 90° turn costs `dashTurnLoss` (2); reverse or stop resets. Momentum ≥ 3 = dashing.
+- **Contact**: not dashing, costs a heart (1.2s invulnerable) and the enemy survives. Dashing damages the enemy and costs nothing. Spiky bodies hurt you back.
+- **Weapons** (perks): Pip Shot, Mines, Shockwave, Lance. **Powerup**: 5s, eat enemies, they flee. Hearts every 50 pips, powerups every 75.
+- **Library**: enemy/body/mutator entries unlock after 1s on screen (or on occurrence).
+- **Mutators** roll 25% on entering a biome. **Traps**: spikes (telegraphed) and goo.
+- **Unlocks**: Dasher at depth 3, Eyesac at depth 5, Boomer at 60 kills (saved locally).
 
 ## 5. Screens
 Title → Play ⇄ Perk pick → Game over → Play.
@@ -42,5 +49,5 @@ Title → Play ⇄ Perk pick → Game over → Play.
 - `gobz` (Godot 3): the dash rule, pips. `gobz_2024` (Godot 4): 7×7 room chunks with biomes, drifting collectables. Gobz OGAM (itch).
 - Drive design doc (2022, notes 2024): pickups, enemy body types, mutators, characters, meta-progression: parked as questions, see #20.
 
-## 7. Open questions
-Tracked as issues labelled `question`: #16 end condition, #17 contact rules, #18 dash rule, #19 enemy spawning and tick movement, #20 which doc systems next.
+## 7. Not built from the doc (ideas parked)
+Jump, minion and chain-ball characters; Showtime/Nostalgia filters; more body types (Spectre, Balloon, Snake…); boss enemies; time-based spawning; a level exit win mode; mutator disable toggles. Open an issue to pull any of these in.
