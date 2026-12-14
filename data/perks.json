@@ -1,0 +1,5 @@
+[
+  { "id": "hotstart",  "icon": "🔥", "name": "Hot Start",  "text": "Dash starts 1 tile sooner",  "mods": { "dashAfter":  { "add": -1 } } },
+  { "id": "longlegs",  "icon": "🦵", "name": "Long Legs",  "text": "+10% move speed",            "mods": { "playerSpeed": { "mul": 1.1 } } },
+  { "id": "spare",     "icon": "💛", "name": "Spare Life", "text": "+1 life, right now",         "mods": { "lives": { "add": 1 } } }
+]
