@@ -97,5 +97,37 @@
         "add": 1
       }
     }
+  },
+  {
+    "id": "pipshot",
+    "icon": "🔫",
+    "weapon": "pipshot",
+    "name": "Pip Shot",
+    "text": "Autofire pips at nearby enemies. Ammo = pips eaten (max 20)",
+    "mods": {}
+  },
+  {
+    "id": "mine",
+    "icon": "💣",
+    "weapon": "mine",
+    "name": "Mines",
+    "text": "Drop a mine every 15 pips: blast on contact",
+    "mods": {}
+  },
+  {
+    "id": "shockwave",
+    "icon": "📣",
+    "weapon": "shockwave",
+    "name": "Shockwave",
+    "text": "Stopping a dash blasts nearby enemies",
+    "mods": {}
+  },
+  {
+    "id": "lance",
+    "icon": "🗡️",
+    "weapon": "lance",
+    "name": "Lance",
+    "text": "Dash reaches half a tile further",
+    "mods": {}
   }
 ]

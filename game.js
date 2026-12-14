@@ -29,7 +29,7 @@ const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const $ = id => document.getElementById(id);
 
-const game = { screen: 'title', world: null, player: null, input: { want: null }, dashing: false, score: 0, depth: 0, seed: 0, level: 1, xp: 0, pips: 0, rerolls: 0, perks: [], pending: 0, offer: [], hp: 0, invuln: 0, pickups: [], power: 0, enemies: [], parts: [], shake: 0, kills: 0, best: Number(localStorage.getItem('gobz:best')) || 0, cam: { x: 0, y: 0 } };
+const game = { screen: 'title', world: null, player: null, input: { want: null }, dashing: false, score: 0, depth: 0, seed: 0, level: 1, xp: 0, pips: 0, rerolls: 0, perks: [], pending: 0, offer: [], hp: 0, invuln: 0, pickups: [], power: 0, ammo: 0, shots: [], mines: [], rings: [], shotCd: 0, enemies: [], parts: [], shake: 0, kills: 0, best: Number(localStorage.getItem('gobz:best')) || 0, cam: { x: 0, y: 0 } };
 window.gobz = game; // for tests
 
 function newRun() {
@@ -40,7 +40,7 @@ function newRun() {
   game.player.moving = false;
   game.input.want = null;
   Object.assign(game, { score: 0, depth: 0, dashing: false, level: 1, xp: 0, pips: 0, rerolls: tunables.rerolls, perks: [], pending: 0, offer: [] });
-  Object.assign(game, { hp: tunables.maxHp, invuln: 0, pickups: [], power: 0, enemies: [], parts: [], shake: 0, kills: 0 });
+  Object.assign(game, { hp: tunables.maxHp, invuln: 0, pickups: [], power: 0, ammo: 0, shots: [], mines: [], rings: [], shotCd: 0, enemies: [], parts: [], shake: 0, kills: 0 });
   game.world.onLoad = spawnEnemies;
   game.world.onUnload = c => { game.enemies = game.enemies.filter(e => e.chunk !== c.cx + ',' + c.cy); };
   game.world.around(3, 3, tunables.loadRadius, tunables.keepRadius);
@@ -80,6 +80,43 @@ function spawnPickup(type) {
     const offscreen = Math.abs(t.x - cam.x) > halfW || Math.abs(t.y - cam.y) > halfH;
     if (d >= tunables.pickupMinDist && d <= tunables.pickupMaxDist && offscreen) { game.pickups.push({ x: t.x, y: t.y, type }); return; }
   }
+}
+
+function damageEnemy(e, dmg) {
+  e.hp -= dmg; burst(e.x, e.y, e.row.color, 5); audio.sfx('kill');
+  if (e.hp <= 0) { const i = game.enemies.indexOf(e); if (i >= 0) killEnemy(i, actorPos(e)); }
+}
+function ring(x, y, r) { game.rings.push({ x, y, r, life: 0.35 }); }
+
+function updateWeapons(dt, pp) {
+  // Pip Shot: autofire at the nearest enemy in range while we have ammo
+  const n = weaponLevel('pipshot');
+  game.shotCd -= dt;
+  if (n && game.ammo > 0 && game.shotCd <= 0) {
+    let best = null, bd = tunables.shotRange;
+    for (const e of game.enemies) { const d = Math.hypot(e.x - pp.x, e.y - pp.y); if (d < bd) { bd = d; best = e; } }
+    if (best) {
+      const dx = best.x - pp.x, dy = best.y - pp.y, l = Math.hypot(dx, dy) || 1;
+      game.shots.push({ x: pp.x, y: pp.y, vx: dx / l * tunables.shotSpeed, vy: dy / l * tunables.shotSpeed, life: 1, dmg: n });
+      game.ammo--; game.shotCd = tunables.shotCooldown / (1 + 0.3 * (n - 1)); audio.sfx('pick');
+    }
+  }
+  for (let i = game.shots.length - 1; i >= 0; i--) {
+    const s = game.shots[i];
+    s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt;
+    let dead = s.life <= 0 || game.world.isWall(Math.round(s.x), Math.round(s.y));
+    if (!dead) for (const e of game.enemies) { const ep = actorPos(e); if (Math.hypot(ep.x - s.x, ep.y - s.y) < 0.55) { damageEnemy(e, s.dmg); dead = true; break; } }
+    if (dead) game.shots.splice(i, 1);
+  }
+  // Mines
+  for (let i = game.mines.length - 1; i >= 0; i--) {
+    const m = game.mines[i];
+    if (!game.enemies.some(e => { const ep = actorPos(e); return Math.hypot(ep.x - m.x, ep.y - m.y) < 0.8; })) continue;
+    game.mines.splice(i, 1); ring(m.x, m.y, tunables.mineRadius); audio.sfx('hit');
+    for (const e of [...game.enemies]) { const ep = actorPos(e); if (Math.hypot(ep.x - m.x, ep.y - m.y) <= tunables.mineRadius) damageEnemy(e, tunables.mineDamage); }
+  }
+  for (const r of game.rings) r.life -= dt;
+  game.rings = game.rings.filter(r => r.life > 0);
 }
 
 function killEnemy(i, ep) {
@@ -133,6 +170,7 @@ function stat(name) {
   if (name === 'dashTurnLoss') return Math.max(1, v);
   return name === 'dashAfter' ? Math.max(1, v) : v;
 }
+const weaponLevel = w => game.perks.filter(p => p.weapon === w).length;
 const xpNeeded = level => tunables.xpBase + tunables.xpGrowth * (level - 1);
 
 function gainPip() {
@@ -140,6 +178,8 @@ function gainPip() {
   game.pips++;
   if (game.pips % tunables.rerollEvery === 0) game.rerolls++;
   audio.sfx('pip');
+  if (weaponLevel('pipshot')) game.ammo = Math.min(tunables.ammoMax, game.ammo + 1);
+  if (weaponLevel('mine') && game.pips % tunables.mineEvery === 0) game.mines.push({ x: game.player.x, y: game.player.y });
   if (game.pips % tunables.heartEvery === 0) spawnPickup('heart');
   if (game.pips % tunables.powerEvery === 0) spawnPickup('power');
   game.xp += tunables.pipXp * stat('xpMul');
@@ -182,12 +222,12 @@ $('btnReroll').addEventListener('click', () => { if (game.rerolls > 0) { game.re
 let hudKey = '';
 function hud() {
   const b0 = game.world && game.world.biomeAtTile(game.player.x, game.player.y);
-  const key = [game.level, Math.round(game.xp * 10), game.score, game.depth, game.perks.length, b0 && b0.id, game.hp].join('|');
+  const key = [game.level, Math.round(game.xp * 10), game.score, game.depth, game.perks.length, b0 && b0.id, game.hp, game.ammo].join('|');
   if (key === hudKey) return;
   hudKey = key;
   $('level').textContent = game.level;
   $('xpFill').style.width = Math.min(100, (game.xp / xpNeeded(game.level)) * 100) + '%';
-  $('perkIcons').textContent = game.perks.map(p => p.icon).join('');
+  $('perkIcons').textContent = game.perks.map(p => p.icon).join('') + (weaponLevel('pipshot') ? ' ●' + game.ammo : '');
   $('score').textContent = game.score;
   $('hp').textContent = '♥'.repeat(game.hp) + '♡'.repeat(Math.max(0, stat('maxHp') - game.hp));
   $('depth').textContent = game.depth;
@@ -227,6 +267,7 @@ function update(dt) {
   const wasDashing = game.dashing;
   game.dashing = player.straight >= stat('dashAfter');
   if (game.dashing && !wasDashing) audio.sfx('dash');
+  if (wasDashing && !game.dashing && weaponLevel('shockwave')) { const q = actorPos(player); ring(q.x, q.y, tunables.shockRadius); audio.sfx('hit'); for (const e of [...game.enemies]) if (Math.hypot(e.x - q.x, e.y - q.y) <= tunables.shockRadius) damageEnemy(e, weaponLevel('shockwave')); }
   const speed = stat('playerSpeed') * (game.dashing ? stat('dashMult') : 1);
   advance(player, speed * dt, playerChooser(world, game.input), p => {
     if (world.takePip(p.x, p.y)) gainPip();
@@ -281,7 +322,7 @@ function update(dt) {
   for (let i = game.enemies.length - 1; i >= 0; i--) {
     const e = game.enemies[i], ep = actorPos(e);
     e.hitCd = Math.max(0, e.hitCd - dt);
-    if (Math.hypot(ep.x - pp.x, ep.y - pp.y) >= tunables.hitRadius) continue;
+    if (Math.hypot(ep.x - pp.x, ep.y - pp.y) >= tunables.hitRadius + (game.dashing ? weaponLevel('lance') * tunables.lanceReach : 0)) continue;
     if (game.power > 0) { killEnemy(i, ep); audio.sfx('kill'); } // powered up: eat them
     else if (game.dashing) { // dashing is the attack: it damages, you take nothing
       if (e.hitCd > 0) continue;
@@ -297,6 +338,7 @@ function update(dt) {
   }
   for (const q of game.parts) { q.x += q.vx * dt; q.y += q.vy * dt; q.life -= dt; }
   game.parts = game.parts.filter(q => q.life > 0);
+  updateWeapons(dt, pp);
   game.shake = Math.max(0, game.shake - dt);
   const lead = player.moving ? tunables.camLead * (game.dashing ? 1.5 : 1) : 0;
   const k = 1 - Math.exp(-tunables.camSmooth * dt);
@@ -338,6 +380,10 @@ function draw() {
       }
     }
   }
+  const tt = performance.now() / 1000;
+  for (const m of game.mines) { const mx = ox + (m.x + 0.5) * cell, my = oy + (m.y + 0.5) * cell; ctx.fillStyle = Math.sin(tt * 8) > 0 ? '#ef4444' : '#7f1d1d'; ctx.beginPath(); ctx.moveTo(mx, my - cell * 0.22); ctx.lineTo(mx + cell * 0.22, my); ctx.lineTo(mx, my + cell * 0.22); ctx.lineTo(mx - cell * 0.22, my); ctx.fill(); }
+  for (const s of game.shots) { ctx.fillStyle = '#fff7ae'; ctx.beginPath(); ctx.arc(ox + (s.x + 0.5) * cell, oy + (s.y + 0.5) * cell, cell * 0.12, 0, 7); ctx.fill(); }
+  for (const r of game.rings) { ctx.strokeStyle = '#fde68a'; ctx.globalAlpha = r.life / 0.35; ctx.lineWidth = Math.max(2, cell / 8); ctx.beginPath(); ctx.arc(ox + (r.x + 0.5) * cell, oy + (r.y + 0.5) * cell, cell * r.r * (1.3 - r.life / 0.35), 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
   for (const e of game.enemies) {
     const ep = actorPos(e), ex = ox + (ep.x + 0.5) * cell, ey = oy + (ep.y + 0.5) * cell;
     if (ex < -cell || ey < -cell || ex > canvas.width + cell || ey > canvas.height + cell) continue;
