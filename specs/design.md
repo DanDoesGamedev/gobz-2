@@ -25,22 +25,23 @@ Move through the endless maze → eat pips (XP) → level up → pick 1 of 3 per
 | File | One row is | Key fields |
 |---|---|---|
 | `data/rooms.json` | a room template | `rows` (5×5), `weight` |
-| `data/biomes.json` | a biome | colours, `enemies`, `traps`, `music` |
-| `data/enemies.json` | an enemy | `behaviour`, `speed`, `sight`, `hp`, `desc` |
+| `data/biomes.json` | a biome | colours, `enemies`, `traps`, `music`, `fx` (particle, tint, shimmer) |
+| `data/enemies.json` | an enemy | `behaviour`, `speed`, `sight`, `hp`, `desc` (sprite per id in `js/sprites.js`) |
 | `data/bodies.json` | an enemy body ability | Spiky, Charger, Blinker, Splitter |
-| `data/perks.json` | a perk | `mods` (stat add/mul) or `weapon` tag |
+| `data/perks.json` | a perk | `mods` (stat add/mul), optional `synergy` label |
 | `data/characters.json` | a character | `start` perks, `unlock` goal |
-| `data/mutators.json` | a mutator | speed/xp multipliers, `behaviour`, `dark` |
-| `data/tunables.json` | feel constants | speeds, XP curve, hearts, spawn rates, camera |
+| `data/mutators.json` | a mutator | multipliers, `behaviour`, `dark`, `icon` |
+| `data/tunables.json` | feel constants | speeds, cooldowns, XP, light, enemy speed mul |
 
 ## 4. Rules
-- Pip = 10 score and 1 XP; level n needs `10 + 6(n-1)` XP (×mutator). Rerolls: 3, +1 per 100 pips.
-- **Dash momentum**: straight tiles build it; a 90° turn costs `dashTurnLoss` (2); reverse or stop resets. Momentum ≥ 3 = dashing.
-- **Contact**: not dashing, costs a heart (1.2s invulnerable) and the enemy survives. Dashing damages the enemy and costs nothing. Spiky bodies hurt you back.
-- **Weapons** (perks): Pip Shot, Mines, Shockwave, Lance. **Powerup**: 5s, eat enemies, they flee. Hearts every 50 pips, powerups every 75.
-- **Library**: enemy/body/mutator entries unlock after 1s on screen (or on occurrence).
-- **Mutators** roll 25% on entering a biome. **Traps**: spikes (telegraphed) and goo.
-- **Unlocks**: Dasher at depth 3, Eyesac at depth 5, Boomer at 60 kills (saved locally).
+- **Move**: hold a direction (or drag on touch). Release to stop. Facing is always one of four directions.
+- **Weapons**: Shoot (Space/J, fires facing) and Dash (Shift/K, short burst that damages what it touches). Both have cooldowns, shown on the touch buttons.
+- **Perks** change stats read by either weapon: Autofire, Twin Shot, Piercing, Rapid Fire, Quick/Long Dash, Mines, Shockwave, Lance. Synergies: Kill Rush, Pip Charge (cooldowns), Trail Mines, Dash Volley, Shock Shots, Heavy Hitter.
+- Pip = 10 score and 1 XP; level n needs `10 + 6(n-1)` XP. Rerolls: 3, +1 per 100 pips.
+- **Contact**: costs a heart (1.2s invulnerable) unless dashing. Spiky bodies hurt dashers.
+- **Light**: the maze is dim; you, enemies (a little) and modified enemies (more) light it. Biomes other than yours are muted and light up as you enter.
+- **Library**: cards for enemies, bodies, mutators and perks; an enemy unlocks after 1s on screen.
+- **Unlocks**: Dasher depth 3, Eyesac depth 5, Boomer 60 kills.
 
 ## 5. Screens
 Title → Play ⇄ Perk pick → Game over → Play.
