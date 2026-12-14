@@ -9,12 +9,16 @@ const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const $ = id => document.getElementById(id);
 
-const game = { screen: 'title', maze: null, player: null, ghosts: [], input: { want: null }, dashing: false, pause: 0 };
+const game = { screen: 'title', maze: null, player: null, ghosts: [], input: { want: null }, dashing: false, pause: 0, score: 0, lives: 0, mazeNum: 1, best: Number(localStorage.getItem('gobz:best')) || 0 };
 window.gobz = game; // for tests
 
 function startMaze() {
-  const maze = parseMaze(levels[0]);
-  game.maze = maze;
+  game.maze = parseMaze(levels[0]);
+  resetPositions();
+}
+
+function resetPositions() {
+  const maze = game.maze;
   game.player = makeActor(maze.player, 'left');
   game.player.moving = false;
   game.ghosts = maze.ghosts.slice(0, ghostRows.length).map((pos, i) => {
@@ -29,11 +33,29 @@ function startMaze() {
 }
 
 function play() {
+  game.score = 0; game.lives = tunables.lives; game.mazeNum = 1; game.pause = 0;
   startMaze();
   game.screen = 'play';
   $('title').hidden = true;
+  $('over').hidden = true;
+  hud();
 }
 $('btnPlay').addEventListener('click', play);
+$('btnAgain').addEventListener('click', play);
+
+function hud() {
+  $('score').textContent = game.score;
+  $('lives').textContent = '♥'.repeat(Math.max(0, game.lives));
+  $('mazeNum').textContent = game.mazeNum;
+}
+
+function gameOver() {
+  game.screen = 'over';
+  if (game.score > game.best) { game.best = game.score; localStorage.setItem('gobz:best', game.best); }
+  $('finalScore').textContent = game.score;
+  $('bestScore').textContent = game.best;
+  $('over').hidden = false;
+}
 
 // --- input: keyboard + touch swipe -------------------------------------------------
 const KEYS = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
@@ -62,14 +84,32 @@ canvas.addEventListener('touchend', () => { touch = null; });
 // --- simulation --------------------------------------------------------------------
 function update(dt) {
   if (game.screen !== 'play') return;
+  if (game.pause > 0) {
+    game.pause -= dt;
+    if (game.pause <= 0 && game.maze.pips.size === 0) { game.mazeNum++; startMaze(); hud(); }
+    return;
+  }
   const { maze, player } = game;
+  const ramp = Math.min(tunables.ghostRampMax, 1 + tunables.ghostRamp * (game.mazeNum - 1));
   const dashing = player.straight >= tunables.dashAfter;
   game.dashing = dashing;
   const speed = tunables.playerSpeed * (dashing ? tunables.dashMult : 1);
   advance(player, speed * dt, playerChooser(maze, game.input), p => {
-    maze.pips.delete(p.x + ',' + p.y);
+    if (maze.pips.delete(p.x + ',' + p.y)) { game.score += tunables.pipScore; hud(); }
   });
-  for (const g of game.ghosts) advance(g, tunables.ghostSpeed * g.row.speedMult * dt, g.choose);
+  for (const g of game.ghosts) advance(g, tunables.ghostSpeed * ramp * g.row.speedMult * dt, g.choose);
+  if (maze.pips.size === 0) {
+    game.score += tunables.clearBonus; hud();
+    game.pause = tunables.clearPause;
+    return;
+  }
+  const pp = actorPos(player);
+  if (game.ghosts.some(g => { const gp = actorPos(g); return Math.hypot(gp.x - pp.x, gp.y - pp.y) < tunables.hitRadius; })) {
+    game.lives--; hud();
+    if (game.lives <= 0) return gameOver();
+    game.pause = tunables.respawnPause;
+    resetPositions();
+  }
 }
 
 // --- render ------------------------------------------------------------------------
