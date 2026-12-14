@@ -31,6 +31,25 @@ const unlocked = c => !c.unlock || (c.unlock.depth && meta.bestDepth >= c.unlock
 const unlockText = c => c.unlock.depth ? `Reach depth ${c.unlock.depth}` : `${c.unlock.kills} kills in total`;
 let charId = localStorage.getItem('gobz:char') || 'sammy';
 const character = () => charRows.find(c => c.id === charId && unlocked(c)) || charRows[0];
+const glowCache = new Map();
+function glow(color, r) { // pre-rendered soft halo sprite
+  const key = color + r;
+  let s = glowCache.get(key);
+  if (!s) {
+    s = document.createElement('canvas'); s.width = s.height = r * 2;
+    const c = s.getContext('2d'), gr = c.createRadialGradient(r, r, 0, r, r, r);
+    gr.addColorStop(0, color + 'cc'); gr.addColorStop(0.4, color + '44'); gr.addColorStop(1, color + '00');
+    c.fillStyle = gr; c.fillRect(0, 0, r * 2, r * 2);
+    glowCache.set(key, s);
+  }
+  return s;
+}
+function halo(color, x, y, rad) {
+  const r = Math.max(4, Math.round(rad));
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.drawImage(glow(color, r), x - r, y - r);
+  ctx.globalCompositeOperation = 'source-over';
+}
 const audio = createAudio();
 window.gobzAudio = audio;
 const canvas = document.getElementById('game');
@@ -182,6 +201,7 @@ function gameOver() {
 function play() {
   audio.init();
   newRun();
+  audio.setIntensity(0);
   audio.setMusic(game.world.biomeAtTile(3, 3).music);
   game.screen = 'play';
   $('title').hidden = true;
@@ -303,7 +323,7 @@ function update(dt) {
   advance(player, speed * dt, playerChooser(world, game.input), p => {
     if (world.takePip(p.x, p.y)) gainPip();
     const ring = world.ringAtTile(p.x, p.y);
-    if (ring > game.depth) { game.depth = ring; game.score += tunables.depthBonus; if (ring % tunables.biomeSpan === 0) rollMutator(); }
+    if (ring > game.depth) { game.depth = ring; audio.setIntensity(ring); game.score += tunables.depthBonus; if (ring % tunables.biomeSpan === 0) rollMutator(); }
     world.around(p.x, p.y, tunables.loadRadius, tunables.keepRadius);
     audio.setMusic(world.biomeAtTile(p.x, p.y).music);
     hud();
@@ -404,7 +424,7 @@ function draw() {
     const c = world.chunkAt(x, y), b = c.biome, px = ox + x * cell, py = oy + y * cell;
     if (world.isWall(x, y)) {
       ctx.fillStyle = b.wall; ctx.fillRect(px, py, cell, cell);
-      ctx.strokeStyle = b.edge; ctx.globalAlpha = 0.35; ctx.lineWidth = Math.max(1, cell / 16);
+      ctx.strokeStyle = b.edge; ctx.globalAlpha = 0.6; ctx.lineWidth = Math.max(1, cell / 16);
       ctx.strokeRect(px + 0.5, py + 0.5, cell - 1, cell - 1); ctx.globalAlpha = 1;
     } else {
       ctx.fillStyle = b.floor; ctx.fillRect(px, py, cell, cell);
@@ -420,18 +440,19 @@ function draw() {
       }
       if (c.pips.has(x + ',' + y)) {
         ctx.fillStyle = b.pip;
-        ctx.globalAlpha = 0.25; ctx.beginPath(); ctx.arc(px + cell / 2, py + cell / 2, cell * 0.22, 0, 7); ctx.fill();
-        ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(px + cell / 2, py + cell / 2, cell * 0.11, 0, 7); ctx.fill();
+        halo(b.pip, px + cell / 2, py + cell / 2, cell * 0.45);
+        ctx.beginPath(); ctx.arc(px + cell / 2, py + cell / 2, cell * 0.11, 0, 7); ctx.fill();
       }
     }
   }
   const tt = performance.now() / 1000;
   for (const m of game.mines) { const mx = ox + (m.x + 0.5) * cell, my = oy + (m.y + 0.5) * cell; ctx.fillStyle = Math.sin(tt * 8) > 0 ? '#ef4444' : '#7f1d1d'; ctx.beginPath(); ctx.moveTo(mx, my - cell * 0.22); ctx.lineTo(mx + cell * 0.22, my); ctx.lineTo(mx, my + cell * 0.22); ctx.lineTo(mx - cell * 0.22, my); ctx.fill(); }
-  for (const s of game.shots) { ctx.fillStyle = '#fff7ae'; ctx.beginPath(); ctx.arc(ox + (s.x + 0.5) * cell, oy + (s.y + 0.5) * cell, cell * 0.12, 0, 7); ctx.fill(); }
+  for (const s of game.shots) { halo('#fff7ae', ox + (s.x + 0.5) * cell, oy + (s.y + 0.5) * cell, cell * 0.6); ctx.fillStyle = '#fff7ae'; ctx.beginPath(); ctx.arc(ox + (s.x + 0.5) * cell, oy + (s.y + 0.5) * cell, cell * 0.12, 0, 7); ctx.fill(); }
   for (const r of game.rings) { ctx.strokeStyle = '#fde68a'; ctx.globalAlpha = r.life / 0.35; ctx.lineWidth = Math.max(2, cell / 8); ctx.beginPath(); ctx.arc(ox + (r.x + 0.5) * cell, oy + (r.y + 0.5) * cell, cell * r.r * (1.3 - r.life / 0.35), 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
   for (const e of game.enemies) {
     const ep = actorPos(e), ex = ox + (ep.x + 0.5) * cell, ey = oy + (ep.y + 0.5) * cell;
     if (ex < -cell || ey < -cell || ex > canvas.width + cell || ey > canvas.height + cell) continue;
+    halo(e.row.color, ex, ey, cell * 0.95);
     const ed = DIRS[e.dir], idle = e.row.behaviour === 'lurk' && !e.moving;
     ctx.globalAlpha = idle ? 0.55 : (e.body?.id === 'blinker' && e.blinkT < 1 && Math.floor(e.blinkT * 10) % 2 ? 0.25 : 1); ctx.fillStyle = e.row.color;
     if (e.body?.id === 'spiky') { ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = Math.max(1, cell / 14); for (let k = 0; k < 8; k++) { const a = k * 0.785; ctx.beginPath(); ctx.moveTo(ex + Math.cos(a) * cell * 0.36, ey + Math.sin(a) * cell * 0.36); ctx.lineTo(ex + Math.cos(a) * cell * 0.52, ey + Math.sin(a) * cell * 0.52); ctx.stroke(); } }
@@ -447,7 +468,7 @@ function draw() {
   for (const k of game.pickups) {
     const kx = ox + (k.x + 0.5) * cell, ky = oy + (k.y + 0.5) * cell, def = PICK[k.type];
     if (kx > -cell && ky > -cell && kx < canvas.width + cell && ky < canvas.height + cell) {
-      ctx.fillStyle = def.color; ctx.globalAlpha = 0.25; ctx.beginPath(); ctx.arc(kx, ky, cell * (0.55 + 0.08 * Math.sin(t * 5)), 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+      halo(def.color, kx, ky, cell * (1.0 + 0.15 * Math.sin(t * 5)));
       ctx.font = `${cell * 0.8}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(def.glyph, kx, ky + cell * 0.04);
     } else { // edge indicator
       const m = cell * 1.1, ax = Math.min(canvas.width - m, Math.max(m, kx)), ay = Math.min(canvas.height - m, Math.max(m, ky));
@@ -462,6 +483,7 @@ function draw() {
     ctx.beginPath(); ctx.arc(cx - d[0] * i * cell * 0.45, cy - d[1] * i * cell * 0.45, cell * 0.4, 0, 7); ctx.fill();
   }
   ctx.globalAlpha = game.invuln > 0 && Math.floor(game.invuln * 12) % 2 ? 0.35 : 1;
+  halo(game.dashing ? tunables.dashColor : (game.char?.color || tunables.player), cx, cy, cell * (game.dashing ? 1.7 : 1.1));
   if (game.power > 0) { ctx.strokeStyle = '#facc15'; ctx.lineWidth = Math.max(2, cell / 10); ctx.beginPath(); ctx.arc(cx, cy, cell * 0.62, -1.57, -1.57 + 6.28 * (game.power / tunables.powerTime)); ctx.stroke(); }
   ctx.fillStyle = game.dashing ? tunables.dashColor : (game.char?.color || tunables.player);
   ctx.beginPath(); ctx.arc(cx, cy, cell * 0.4, 0, 7); ctx.fill();

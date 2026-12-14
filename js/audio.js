@@ -3,7 +3,7 @@ export function createAudio() {
   let ctx = null, master, musicBus, sfxBus, noise, timer = null;
   let music = null, step = 0, bar = 0, nextTime = 0;
   let combo = 0, lastPip = 0;
-  const api = { muted: localStorage.getItem('gobz:mute') === '1', stats: { notes: 0, sfx: 0 } };
+  const api = { intensity: 0, muted: localStorage.getItem('gobz:mute') === '1', stats: { notes: 0, sfx: 0 } };
 
   const mtof = m => 440 * 2 ** ((m - 69) / 12);
 
@@ -64,8 +64,14 @@ export function createAudio() {
   const note = (m, deg) => m.root + m.scale[((deg % m.scale.length) + m.scale.length) % m.scale.length] + 12 * Math.floor(deg / m.scale.length);
 
   function playStep(t) {
-    const m = music, chord = m.prog[bar % m.prog.length];
-    if (step % 4 === 0) tone(musicBus, 'sine', 120, t, 0.18, 0.9, 40);                       // kick
+    const m = music, chord = m.prog[bar % m.prog.length], beat = 60 / m.bpm;
+    if (step % 4 === 0) { // kick, with the whole mix ducking on it (trance pump)
+      tone(musicBus, 'sine', 120, t, 0.18, 0.9, 40);
+      musicBus.gain.cancelScheduledValues(t); musicBus.gain.setValueAtTime(0.09, t); musicBus.gain.linearRampToValueAtTime(0.22, t + beat * 0.9);
+    }
+    if (step === 0 && api.intensity >= 1) [0, 2, 4].forEach(d => tone(musicBus, 'triangle', mtof(note(m, chord + d)), t, beat * 4, 0.16)); // pad
+    if (api.intensity >= 2 && step % 4 === 2) hiss(musicBus, t, 0.12, 0.35, 5000);              // open hat
+    if (api.intensity >= 3 && step % 4 === 1) tone(musicBus, 'square', mtof(note(m, chord + ARP[(step * 3) % 16]) + 24), t, 0.1, 0.1); // sparkle
     if (step % 4 === 2) hiss(musicBus, t, 0.05, 0.25);                                        // hat
     if (step % 8 === 0 || step % 8 === 3 || step % 8 === 6) tone(musicBus, 'triangle', mtof(note(m, chord) - 12), t, 0.22, 0.6); // bass
     const deg = chord + ARP[(step + (bar % 2) * 3) % 16];
@@ -84,6 +90,7 @@ export function createAudio() {
   api.init = init;
   api.setMusic = m => { music = m; if (ctx && !timer) { nextTime = ctx.currentTime + 0.05; timer = setInterval(tick, 40); } };
   api.stopMusic = () => { music = null; };
+  api.setIntensity = n => { api.intensity = Math.max(0, Math.min(3, n)); };
   api.setMuted = on => {
     api.muted = on; localStorage.setItem('gobz:mute', on ? '1' : '0');
     if (master) master.gain.value = on ? 0 : 0.8;
