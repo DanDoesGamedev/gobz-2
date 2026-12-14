@@ -170,7 +170,7 @@ function gameOver() {
   const before = charRows.filter(unlocked).length;
   meta.bestDepth = Math.max(meta.bestDepth, game.depth); meta.totalKills += game.kills; meta.runs++; saveMeta();
   if (charRows.filter(unlocked).length > before) setTimeout(() => toast('New character unlocked!'), 600);
-  renderChars();
+  renderChars(); renderMeta();
   audio.stopMusic(); audio.sfx('over');
   if (game.score > game.best) { game.best = game.score; localStorage.setItem('gobz:best', game.best); }
   $('finalScore').textContent = game.score;
@@ -534,3 +534,9 @@ function renderChars() {
   }));
 }
 renderChars();
+
+function renderMeta() {
+  const lib = seen.size, total = enemyRows.length + bodyRows.length + mutRows.length;
+  $('metaLine').textContent = `Best depth ${meta.bestDepth} · ${meta.totalKills} kills · ${meta.runs} runs · Library ${Math.min(lib, total)}/${total}`;
+}
+renderMeta();
