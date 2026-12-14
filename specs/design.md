@@ -4,7 +4,7 @@
 
 | Status | Size | Players | Stack | Based on |
 |---|---|---|---|---|
-| wip | weekend | solo | Vanilla JS + canvas | Pac-Man; old `gobz`, `gobz_2024`, Gobz OGAM |
+| live 1.0 | weekend | solo | Vanilla JS + canvas | Pac-Man; old `gobz`, `gobz_2024`, Gobz OGAM |
 
 **Kill if:** the dash isn't satisfying with no perks.
 
