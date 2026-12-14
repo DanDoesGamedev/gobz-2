@@ -25,5 +25,16 @@
   "rerolls": 3,
   "rerollEvery": 100,
   "magnet": 0,
-  "xpMul": 1
+  "xpMul": 1,
+  "maxHp": 3,
+  "invuln": 1.2,
+  "hitRadius": 0.6,
+  "enemyBase": 0.3,
+  "enemyPerRing": 0.1,
+  "enemyMaxPerChunk": 3,
+  "enemyRingSpeed": 0.03,
+  "enemyRingSpeedMax": 1.5,
+  "activeTiles": 24,
+  "killScore": 50,
+  "killXp": 4
 }

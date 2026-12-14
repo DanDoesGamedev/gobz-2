@@ -50,19 +50,23 @@ export function playerChooser(world, input) {
   };
 }
 
-// Ghost targeting. Each behaviour returns a tile to head for, or null for "pick at random".
+// Enemy AI. `want(g, row, player)` returns a target tile, or null to pick a random exit; 'idle' stands still.
 export const BEHAVIOURS = {
-  chase: (g, row, p) => ({ x: p.x, y: p.y }),
-  ambush: (g, row, p, pdir) => ({ x: p.x + DIRS[pdir][0] * row.ahead, y: p.y + DIRS[pdir][1] * row.ahead }),
   wander: () => null,
+  chase: (g, row, p) => (p.dist <= row.sight ? { x: p.x, y: p.y } : null),
+  ambush: (g, row, p) => (p.dist <= row.sight ? { x: p.x + DIRS[p.dir][0] * row.ahead, y: p.y + DIRS[p.dir][1] * row.ahead } : null),
+  lurk: (g, row, p) => (p.dist <= row.sight ? { x: p.x, y: p.y } : 'idle'),
 };
 
-export function ghostChooser(maze, row, getPlayer) {
+export function enemyChooser(world, row, getPlayer) {
   return g => {
-    let opts = Object.keys(DIRS).filter(d => canGo(maze, g.x, g.y, d) && d !== OPPOSITE[g.dir]);
-    if (!opts.length) opts = [OPPOSITE[g.dir]];
-    const { tile, dir } = getPlayer();
-    const target = BEHAVIOURS[row.behaviour](g, row, tile, dir);
+    const pl = getPlayer();
+    const p = { ...pl, dist: Math.hypot(pl.x - g.x, pl.y - g.y) };
+    const target = BEHAVIOURS[row.behaviour](g, row, p);
+    if (target === 'idle') return null;
+    let opts = Object.keys(DIRS).filter(d => canGo(world, g.x, g.y, d) && d !== OPPOSITE[g.dir]);
+    if (!opts.length) opts = Object.keys(DIRS).filter(d => canGo(world, g.x, g.y, d));
+    if (!opts.length) return null;
     if (!target) return opts[Math.floor(Math.random() * opts.length)];
     let best = opts[0], bestD = Infinity;
     for (const d of opts) {

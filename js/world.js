@@ -83,6 +83,7 @@ export function createWorld({ rooms, biomes, tunables, seed }) {
 
   const world = {
     seed, eaten,
+    rng: (cx, cy, salt) => mulberry(hash(seed, cx, cy, salt)),
     chunk(cx, cy) {
       const k = cx + ',' + cy;
       let c = chunks.get(k);
