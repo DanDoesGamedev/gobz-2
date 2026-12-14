@@ -84,6 +84,7 @@ function stat(name) {
   let v = tunables[name];
   for (const p of game.perks) v += p.mods[name]?.add || 0;
   for (const p of game.perks) v *= p.mods[name]?.mul ?? 1;
+  if (name === 'dashTurnLoss') return Math.max(1, v);
   return name === 'dashAfter' ? Math.max(1, v) : v;
 }
 const xpNeeded = level => tunables.xpBase + tunables.xpGrowth * (level - 1);
@@ -174,6 +175,7 @@ canvas.addEventListener('touchend', () => { touch = null; });
 function update(dt) {
   if (game.screen !== 'play') return;
   const { world, player } = game;
+  player.turnLoss = stat('dashTurnLoss');
   const wasDashing = game.dashing;
   game.dashing = player.straight >= stat('dashAfter');
   if (game.dashing && !wasDashing) audio.sfx('dash');

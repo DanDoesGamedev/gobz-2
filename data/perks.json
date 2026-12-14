@@ -75,5 +75,16 @@
         "add": 0.8
       }
     }
+  },
+  {
+    "id": "smooth",
+    "icon": "🌀",
+    "name": "Smooth Turns",
+    "text": "Corners cost 1 less dash momentum",
+    "mods": {
+      "dashTurnLoss": {
+        "add": -1
+      }
+    }
   }
 ]

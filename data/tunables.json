@@ -36,5 +36,6 @@
   "enemyRingSpeedMax": 1.5,
   "activeTiles": 24,
   "killScore": 50,
-  "killXp": 4
+  "killXp": 4,
+  "dashTurnLoss": 2
 }

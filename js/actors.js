@@ -15,7 +15,8 @@ export function advance(actor, dist, choose, onTile) {
       const d = choose(actor);
       actor.moving = !!d;
       if (!d) { actor.straight = 0; return; }
-      if (d !== actor.dir) actor.straight = 0;
+      if (d === OPPOSITE[actor.dir]) actor.straight = 0;
+      else if (d !== actor.dir) actor.straight = Math.max(0, actor.straight - (actor.turnLoss ?? Infinity)); // turns cost momentum
       actor.dir = d;
     }
     const step = Math.min(dist, 1 - actor.t);
