@@ -1,0 +1,5 @@
+[
+  { "id": "chaser",    "name": "Grunt",  "color": "#ef4444", "behaviour": "chase",  "speedMult": 1.0,  "ahead": 0 },
+  { "id": "ambusher",  "name": "Sneak",  "color": "#f472b6", "behaviour": "ambush", "speedMult": 0.95, "ahead": 4 },
+  { "id": "wanderer",  "name": "Dozy",   "color": "#4ade80", "behaviour": "wander", "speedMult": 0.85, "ahead": 0 }
+]

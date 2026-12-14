@@ -1,4 +1,15 @@
 {
   "background": "#070b18",
-  "accent": "#22d3ee"
+  "accent": "#22d3ee",
+  "wall": "#1d4ed8",
+  "pip": "#fde68a",
+  "player": "#facc15",
+  "dashColor": "#f97316",
+  "playerSpeed": 6.5,
+  "dashAfter": 3,
+  "dashMult": 1.6,
+  "ghostSpeed": 5.6,
+  "swipePx": 24,
+  "hitRadius": 0.6,
+  "respawnPause": 0.9
 }
