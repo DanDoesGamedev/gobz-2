@@ -37,7 +37,7 @@ const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const $ = id => document.getElementById(id);
 
-const game = { screen: 'title', world: null, player: null, input: { want: null }, dashing: false, score: 0, depth: 0, seed: 0, level: 1, xp: 0, pips: 0, rerolls: 0, perks: [], pending: 0, offer: [], hp: 0, invuln: 0, mutator: null, pickups: [], power: 0, ammo: 0, shots: [], mines: [], rings: [], shotCd: 0, enemies: [], parts: [], shake: 0, kills: 0, best: Number(localStorage.getItem('gobz:best')) || 0, cam: { x: 0, y: 0 } };
+const game = { screen: 'title', world: null, player: null, input: { want: null }, dashing: false, score: 0, depth: 0, seed: 0, level: 1, xp: 0, pips: 0, rerolls: 0, perks: [], pending: 0, offer: [], hp: 0, invuln: 0, time: 0, mutator: null, pickups: [], power: 0, ammo: 0, shots: [], mines: [], rings: [], shotCd: 0, enemies: [], parts: [], shake: 0, kills: 0, best: Number(localStorage.getItem('gobz:best')) || 0, cam: { x: 0, y: 0 } };
 window.gobz = game; // for tests
 
 function newRun() {
@@ -54,6 +54,11 @@ function newRun() {
   game.world.onUnload = c => { game.enemies = game.enemies.filter(e => e.chunk !== c.cx + ',' + c.cy); };
   game.world.around(3, 3, tunables.loadRadius, tunables.keepRadius);
   game.cam = { x: 3, y: 3 };
+}
+
+function spikeState(trap) {
+  const ph = (game.time + trap.phase) % tunables.spikeCycle;
+  return ph >= tunables.spikeUp ? 'up' : ph >= tunables.spikeWarn ? 'warn' : 'down';
 }
 
 function rollMutator() {
@@ -286,13 +291,15 @@ canvas.addEventListener('touchend', () => { touch = null; });
 // --- simulation --------------------------------------------------------------------
 function update(dt) {
   if (game.screen !== 'play') return;
+  game.time += dt;
   const { world, player } = game;
   player.turnLoss = stat('dashTurnLoss');
   const wasDashing = game.dashing;
   game.dashing = player.straight >= stat('dashAfter');
   if (game.dashing && !wasDashing) audio.sfx('dash');
   if (wasDashing && !game.dashing && weaponLevel('shockwave')) { const q = actorPos(player); ring(q.x, q.y, tunables.shockRadius); audio.sfx('hit'); for (const e of [...game.enemies]) if (Math.hypot(e.x - q.x, e.y - q.y) <= tunables.shockRadius) damageEnemy(e, weaponLevel('shockwave')); }
-  const speed = stat('playerSpeed') * (game.dashing ? stat('dashMult') : 1) * (game.mutator?.speedMul || 1);
+  const here = world.trapAt(Math.round(actorPos(player).x), Math.round(actorPos(player).y));
+  const speed = stat('playerSpeed') * (game.dashing ? stat('dashMult') : 1) * (game.mutator?.speedMul || 1) * (here?.type === 'goo' ? tunables.gooSlow : 1);
   advance(player, speed * dt, playerChooser(world, game.input), p => {
     if (world.takePip(p.x, p.y)) gainPip();
     const ring = world.ringAtTile(p.x, p.y);
@@ -328,6 +335,10 @@ function update(dt) {
     advance(e, sp * (game.mutator?.speedMul || 1) * dt, e.choose);
   }
   game.power = Math.max(0, game.power - dt);
+  if (here?.type === 'spikes' && spikeState(here) === 'up' && game.invuln <= 0 && game.power <= 0) {
+    game.hp--; game.invuln = stat('invuln'); game.shake = 0.25; audio.sfx('hit'); hud();
+    if (game.hp <= 0) return gameOver();
+  }
   for (let i = game.pickups.length - 1; i >= 0; i--) {
     const k = game.pickups[i];
     if (Math.hypot(k.x - pp.x, k.y - pp.y) < 0.7) {
@@ -397,6 +408,16 @@ function draw() {
       ctx.strokeRect(px + 0.5, py + 0.5, cell - 1, cell - 1); ctx.globalAlpha = 1;
     } else {
       ctx.fillStyle = b.floor; ctx.fillRect(px, py, cell, cell);
+      const trap = c.traps.get(x + ',' + y);
+      if (trap) {
+        if (trap.type === 'goo') { ctx.fillStyle = b.edge; ctx.globalAlpha = 0.28; ctx.beginPath(); ctx.arc(px + cell / 2, py + cell / 2, cell * 0.42, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
+        else {
+          const st = spikeState(trap);
+          ctx.strokeStyle = st === 'up' ? '#ef4444' : st === 'warn' ? '#fbbf24' : '#64748b'; ctx.lineWidth = Math.max(1, cell / 14);
+          const len = st === 'up' ? 0.34 : st === 'warn' ? 0.2 : 0.08;
+          for (let k = 0; k < 4; k++) for (let j = 0; j < 4; j++) { const sx = px + cell * (0.2 + k * 0.2), sy = py + cell * (0.2 + j * 0.2); ctx.beginPath(); ctx.moveTo(sx, sy + cell * 0.05); ctx.lineTo(sx, sy - cell * len * 0.5); ctx.stroke(); }
+        }
+      }
       if (c.pips.has(x + ',' + y)) {
         ctx.fillStyle = b.pip;
         ctx.globalAlpha = 0.25; ctx.beginPath(); ctx.arc(px + cell / 2, py + cell / 2, cell * 0.22, 0, 7); ctx.fill();

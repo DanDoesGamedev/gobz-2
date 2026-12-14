@@ -78,7 +78,17 @@ export function createWorld({ rooms, biomes, tunables, seed }) {
       const isStart = start && x === MID && y === MID;
       if (!isStart && !eaten.has(key) && rnd() < tunables.pipDensity) pips.add(key);
     }
-    return { cx, cy, grid, pips, floor, biome: biomeAt(cx, cy), ring: ring(cx, cy) };
+    const biome = biomeAt(cx, cy), traps = new Map();
+    const reserved = new Set(['3,0', '3,6', '0,3', '6,3', '3,1', '3,5', '1,3', '5,3', '3,3']);
+    if (!start && biome.traps) {
+      for (let i = 0; i < tunables.trapsPerChunk; i++) {
+        if (rnd() >= Math.min(tunables.trapMax, tunables.trapBase + tunables.trapPerRing * ring(cx, cy)) - i * 0.2) continue;
+        const f = floor[Math.floor(rnd() * floor.length)];
+        if (reserved.has(`${f.x - cx * CHUNK},${f.y - cy * CHUNK}`)) continue;
+        traps.set(f.x + ',' + f.y, { type: biome.traps[Math.floor(rnd() * biome.traps.length)], phase: rnd() * tunables.spikeCycle });
+      }
+    }
+    return { cx, cy, grid, pips, floor, traps, biome, ring: ring(cx, cy) };
   }
 
   const world = {
@@ -95,6 +105,7 @@ export function createWorld({ rooms, biomes, tunables, seed }) {
       const c = world.chunkAt(x, y);
       return c.grid[y - c.cy * CHUNK][x - c.cx * CHUNK];
     },
+    trapAt: (x, y) => world.chunkAt(x, y).traps.get(x + ',' + y),
     hasPip(x, y) { return world.chunkAt(x, y).pips.has(x + ',' + y); },
     takePip(x, y) {
       const key = x + ',' + y;
