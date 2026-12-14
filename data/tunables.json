@@ -48,5 +48,14 @@
   "bodyPerRing": 0.06,
   "bodyMax": 0.55,
   "chargerFast": 1.9,
-  "chargerSlow": 0.6
+  "chargerSlow": 0.6,
+  "ammoMax": 20,
+  "shotRange": 8,
+  "shotCooldown": 0.9,
+  "shotSpeed": 14,
+  "mineEvery": 15,
+  "mineRadius": 1.8,
+  "mineDamage": 2,
+  "shockRadius": 2.6,
+  "lanceReach": 0.5
 }
