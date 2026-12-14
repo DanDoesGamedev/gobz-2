@@ -58,5 +58,13 @@
   "mineDamage": 2,
   "shockRadius": 2.6,
   "lanceReach": 0.5,
-  "mutatorChance": 0.25
+  "mutatorChance": 0.25,
+  "trapBase": 0.25,
+  "trapPerRing": 0.05,
+  "trapMax": 0.75,
+  "trapsPerChunk": 3,
+  "gooSlow": 0.55,
+  "spikeCycle": 3,
+  "spikeWarn": 1.7,
+  "spikeUp": 2.2
 }
