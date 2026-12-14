@@ -29,6 +29,12 @@
     #libList li { display: flex; gap: 12px; align-items: flex-start; font-size: .95rem; line-height: 1.35; }
     #libList i { flex: none; width: 20px; height: 20px; border-radius: 50%; margin-top: 3px; }
     #libList small { opacity: .7; }
+    #chars { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: min(420px, 94vw); }
+    button.char { display: flex; gap: 8px; align-items: center; text-align: left; font-size: .9rem; padding: 8px 10px; min-height: 52px; border-width: 1px; border-radius: 8px; }
+    button.char.on { border-color: #facc15; border-width: 2px; }
+    button.char:disabled { opacity: .6; cursor: default; }
+    button.char i { flex: none; width: 16px; height: 16px; border-radius: 50%; }
+    button.char small { display: block; opacity: .8; color: #e6ecff; }
     #toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #070b18ee; border: 1px solid #22d3ee; color: #22d3ee; padding: 8px 14px; border-radius: 8px; z-index: 6; }
     #perkChoices { display: flex; flex-direction: column; gap: 10px; width: min(320px, 90vw); }
     button.perk { text-align: left; font-size: 1.05rem; padding: 10px 16px; }
@@ -68,8 +74,9 @@
   </div>
   <div id="title">
     <h1>Gobz</h1>
-    <p>Run three tiles straight to dash. Eat pips. Go deeper.</p>
+    <p>Run straight to dash. Dash into enemies, avoid the rest. Eat pips, level up, go deeper.</p>
     <p>Arrows / WASD, or swipe.</p>
+    <div id="chars"></div>
     <button id="btnPlay">Play</button>
     <button id="btnLib">Library</button>
   </div>
