@@ -56,7 +56,7 @@ const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const $ = id => document.getElementById(id);
 
-const game = { screen: 'title', world: null, player: null, input: { want: null }, dashing: false, score: 0, depth: 0, seed: 0, level: 1, xp: 0, pips: 0, rerolls: 0, perks: [], pending: 0, offer: [], hp: 0, invuln: 0, time: 0, mutator: null, pickups: [], power: 0, ammo: 0, shots: [], mines: [], rings: [], shotCd: 0, enemies: [], parts: [], shake: 0, kills: 0, best: Number(localStorage.getItem('gobz:best')) || 0, cam: { x: 0, y: 0 } };
+const game = { screen: 'title', world: null, player: null, input: { want: null, held: [] }, dashing: false, dashT: 0, dashCd: 0, shootCd: 0, fireHeld: false, dashHeld: false, score: 0, depth: 0, seed: 0, level: 1, xp: 0, pips: 0, rerolls: 0, perks: [], pending: 0, offer: [], hp: 0, invuln: 0, time: 0, mutator: null, pickups: [], power: 0, shots: [], mines: [], rings: [], enemies: [], parts: [], shake: 0, kills: 0, best: Number(localStorage.getItem('gobz:best')) || 0, cam: { x: 0, y: 0 } };
 window.gobz = game; // for tests
 
 function newRun() {
@@ -65,10 +65,10 @@ function newRun() {
   game.world = createWorld({ rooms, biomes, tunables, seed: game.seed });
   game.player = makeActor({ x: 3, y: 3 }, 'right');
   game.player.moving = false;
-  game.input.want = null;
+  game.input.want = null; game.input.held = [];
   const ch = character();
-  Object.assign(game, { char: ch, score: 0, depth: 0, dashing: false, level: 1, xp: 0, pips: 0, rerolls: tunables.rerolls, perks: ch.start.map(id => perkById[id]), pending: 0, offer: [] });
-  Object.assign(game, { hp: stat('maxHp'), mutator: null, invuln: 0, pickups: [], power: 0, ammo: 0, shots: [], mines: [], rings: [], shotCd: 0, enemies: [], parts: [], shake: 0, kills: 0 });
+  Object.assign(game, { char: ch, score: 0, depth: 0, dashing: false, dashT: 0, dashCd: 0, shootCd: 0, level: 1, xp: 0, pips: 0, rerolls: tunables.rerolls, perks: ch.start.map(id => perkById[id]), pending: 0, offer: [] });
+  Object.assign(game, { hp: stat('maxHp'), mutator: null, invuln: 0, pickups: [], power: 0, shots: [], mines: [], rings: [], enemies: [], parts: [], shake: 0, kills: 0 });
   game.world.onLoad = spawnEnemies;
   game.world.onUnload = c => { game.enemies = game.enemies.filter(e => e.chunk !== c.cx + ',' + c.cy); };
   game.world.around(3, 3, tunables.loadRadius, tunables.keepRadius);
@@ -132,24 +132,45 @@ function damageEnemy(e, dmg) {
 }
 function ring(x, y, r) { game.rings.push({ x, y, r, life: 0.35 }); }
 
+function fireShot(x, y, ang, dmg) {
+  game.shots.push({ x, y, vx: Math.cos(ang) * tunables.shotSpeed, vy: Math.sin(ang) * tunables.shotSpeed, life: tunables.shotLife, dmg, pierce: Math.round(stat('pierce')), hit: new Set() });
+}
+function shoot(pp, ang) { // the Shoot weapon: one shot, plus side shots from Twin Shot
+  const n = Math.round(stat('splitShots')), dmg = stat('shootDamage');
+  fireShot(pp.x, pp.y, ang, dmg);
+  for (let i = 1; i <= n / 2; i++) for (const s of [-1, 1]) fireShot(pp.x, pp.y, ang + s * 0.3 * i, dmg);
+  game.shootCd = stat('shootCd'); game.fireTap = false; audio.sfx('pick');
+}
+function startDash() {
+  if (game.dashCd > 0 || game.dashT > 0 || game.screen !== 'play') return;
+  game.dashT = stat('dashTime'); game.dashCd = stat('dashCd'); audio.sfx('dash');
+}
+function endDash(q) {
+  if (stat('dashShock') > 0) { ring(q.x, q.y, tunables.shockRadius); audio.sfx('hit'); for (const e of [...game.enemies]) if (Math.hypot(e.x - q.x, e.y - q.y) <= tunables.shockRadius) damageEnemy(e, stat('dashShock')); }
+  if (stat('dashVolley') > 0) for (let k = 0; k < 4; k++) fireShot(q.x, q.y, k * Math.PI / 2, stat('shootDamage'));
+}
 function updateWeapons(dt, pp) {
-  // Pip Shot: autofire at the nearest enemy in range while we have ammo
-  const n = weaponLevel('pipshot');
-  game.shotCd -= dt;
-  if (n && game.ammo > 0 && game.shotCd <= 0) {
-    let best = null, bd = tunables.shotRange;
-    for (const e of game.enemies) { const d = Math.hypot(e.x - pp.x, e.y - pp.y); if (d < bd) { bd = d; best = e; } }
-    if (best) {
-      const dx = best.x - pp.x, dy = best.y - pp.y, l = Math.hypot(dx, dy) || 1;
-      game.shots.push({ x: pp.x, y: pp.y, vx: dx / l * tunables.shotSpeed, vy: dy / l * tunables.shotSpeed, life: 1, dmg: n });
-      game.ammo--; game.shotCd = tunables.shotCooldown / (1 + 0.3 * (n - 1)); audio.sfx('pick');
-    }
+  game.shootCd -= dt; game.dashCd -= dt;
+  if (game.shootCd <= 0) {
+    let best = null, bd = tunables.autoRange;
+    if (stat('autofire') > 0) for (const e of game.enemies) { const d = Math.hypot(e.x - pp.x, e.y - pp.y); if (d < bd) { bd = d; best = e; } }
+    if (best) shoot(pp, Math.atan2(best.y - pp.y, best.x - pp.x));
+    else if (game.fireHeld || game.fireTap) { const d = DIRS[game.player.dir]; shoot(pp, Math.atan2(d[1], d[0])); }
   }
+  if (game.dashHeld) startDash();
   for (let i = game.shots.length - 1; i >= 0; i--) {
     const s = game.shots[i];
     s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt;
     let dead = s.life <= 0 || game.world.isWall(Math.round(s.x), Math.round(s.y));
-    if (!dead) for (const e of game.enemies) { const ep = actorPos(e); if (Math.hypot(ep.x - s.x, ep.y - s.y) < 0.55) { damageEnemy(e, s.dmg); dead = true; break; } }
+    if (!dead) for (const e of [...game.enemies]) {
+      if (s.hit.has(e)) continue;
+      const ep = actorPos(e);
+      if (Math.hypot(ep.x - s.x, ep.y - s.y) < 0.55) {
+        s.hit.add(e); damageEnemy(e, s.dmg);
+        if (stat('shotShock') > 0) { ring(s.x, s.y, 1.4); for (const o of [...game.enemies]) if (o !== e && Math.hypot(o.x - s.x, o.y - s.y) <= 1.4) damageEnemy(o, stat('shotShock')); }
+        if (s.pierce-- <= 0) { dead = true; break; }
+      }
+    }
     if (dead) game.shots.splice(i, 1);
   }
   // Mines
@@ -173,6 +194,7 @@ function killEnemy(i, ep) {
     game.enemies.push(m);
   }
   burst(ep.x, ep.y, e.row.color, 16);
+  const rf = stat('killRefund'); game.dashCd -= rf; game.shootCd -= rf;
   game.kills++; game.score += tunables.killScore; game.xp += tunables.killXp;
   hud();
 }
@@ -186,6 +208,7 @@ function burst(x, y, color, n) {
 
 function gameOver() {
   game.screen = 'over';
+  document.body.classList.remove('playing');
   const before = charRows.filter(unlocked).length;
   meta.bestDepth = Math.max(meta.bestDepth, game.depth); meta.totalKills += game.kills; meta.runs++; saveMeta();
   if (charRows.filter(unlocked).length > before) setTimeout(() => toast('New character unlocked!'), 600);
@@ -204,6 +227,7 @@ function play() {
   audio.setIntensity(0);
   audio.setMusic(game.world.biomeAtTile(3, 3).music);
   game.screen = 'play';
+  document.body.classList.add('playing');
   $('title').hidden = true;
   $('over').hidden = true;
   hud();
@@ -213,13 +237,11 @@ $('btnAgain').addEventListener('click', play);
 
 // A stat is its tunable with every active perk's add/mul applied (add first, then mul).
 function stat(name) {
-  let v = tunables[name];
+  let v = tunables[name] ?? 0;
   for (const p of game.perks) v += p.mods[name]?.add || 0;
   for (const p of game.perks) v *= p.mods[name]?.mul ?? 1;
-  if (name === 'dashTurnLoss') return Math.max(1, v);
-  return name === 'dashAfter' ? Math.max(1, v) : v;
+  return v;
 }
-const weaponLevel = w => game.perks.filter(p => p.weapon === w).length;
 const xpNeeded = level => (tunables.xpBase + tunables.xpGrowth * (level - 1)) * (game.mutator?.xpNeedMul || 1);
 
 function gainPip() {
@@ -227,8 +249,8 @@ function gainPip() {
   game.pips++;
   if (game.pips % tunables.rerollEvery === 0) game.rerolls++;
   audio.sfx('pip');
-  if (weaponLevel('pipshot')) game.ammo = Math.min(tunables.ammoMax, game.ammo + 1);
-  if (weaponLevel('mine') && game.pips % tunables.mineEvery === 0) game.mines.push({ x: game.player.x, y: game.player.y });
+  const pr = stat('pipRefund'); game.dashCd -= pr; game.shootCd -= pr;
+  if (stat('mineOn') > 0 && game.pips % tunables.mineEvery === 0) game.mines.push({ x: game.player.x, y: game.player.y });
   if (game.pips % tunables.heartEvery === 0) spawnPickup('heart');
   if (game.pips % tunables.powerEvery === 0) spawnPickup('power');
   game.xp += tunables.pipXp * stat('xpMul');
@@ -271,12 +293,12 @@ $('btnReroll').addEventListener('click', () => { if (game.rerolls > 0) { game.re
 let hudKey = '';
 function hud() {
   const b0 = game.world && game.world.biomeAtTile(game.player.x, game.player.y);
-  const key = [game.level, Math.round(game.xp * 10), game.score, game.depth, game.perks.length, b0 && b0.id, game.hp, game.ammo, game.mutator && game.mutator.id].join('|');
+  const key = [game.level, Math.round(game.xp * 10), game.score, game.depth, game.perks.length, b0 && b0.id, game.hp, game.mutator && game.mutator.id].join('|');
   if (key === hudKey) return;
   hudKey = key;
   $('level').textContent = game.level;
   $('xpFill').style.width = Math.min(100, (game.xp / xpNeeded(game.level)) * 100) + '%';
-  $('perkIcons').textContent = game.perks.map(p => p.icon).join('') + (weaponLevel('pipshot') ? ' ●' + game.ammo : '');
+  $('perkIcons').textContent = game.perks.map(p => p.icon).join('');
   $('score').textContent = game.score;
   $('hp').textContent = '♥'.repeat(game.hp) + '♡'.repeat(Math.max(0, stat('maxHp') - game.hp));
   $('depth').textContent = game.depth;
@@ -286,15 +308,28 @@ function hud() {
 
 // --- input: keyboard + touch swipe -------------------------------------------------
 const KEYS = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
+const SHOOT_KEYS = ['Space', 'KeyJ'], DASH_KEYS = ['ShiftLeft', 'ShiftRight', 'KeyK'];
 function steer(dir) {
   game.input.want = dir;
   const p = game.player;
   if (p && game.screen === 'play' && p.t > 0 && dir === OPPOSITE[p.dir]) reverse(p);
 }
 addEventListener('keydown', e => {
-  if (KEYS[e.code]) { steer(KEYS[e.code]); e.preventDefault(); }
+  if (KEYS[e.code]) {
+    const h = game.input.held; if (!h.includes(KEYS[e.code])) h.push(KEYS[e.code]);
+    steer(KEYS[e.code]); e.preventDefault();
+  }
+  if (SHOOT_KEYS.includes(e.code)) { game.fireHeld = game.fireTap = true; e.preventDefault(); }
+  if (DASH_KEYS.includes(e.code)) { game.dashHeld = true; startDash(); e.preventDefault(); }
   if ((e.code === 'Enter' || e.code === 'Space') && game.screen === 'title') play();
 });
+addEventListener('keyup', e => {
+  if (KEYS[e.code]) { const h = game.input.held; game.input.held = h.filter(d => d !== KEYS[e.code]); game.input.want = game.input.held[game.input.held.length - 1] || null; }
+  if (SHOOT_KEYS.includes(e.code)) game.fireHeld = false;
+  if (DASH_KEYS.includes(e.code)) game.dashHeld = false;
+});
+addEventListener('blur', () => { game.input.held = []; game.input.want = null; game.fireHeld = game.dashHeld = false; });
+// Touch: hold and drag to move (release to stop); on-screen buttons for the weapons
 let touch = null;
 canvas.addEventListener('touchstart', e => { const t = e.touches[0]; touch = { x: t.clientX, y: t.clientY }; e.preventDefault(); }, { passive: false });
 canvas.addEventListener('touchmove', e => {
@@ -306,21 +341,29 @@ canvas.addEventListener('touchmove', e => {
   }
   e.preventDefault();
 }, { passive: false });
-canvas.addEventListener('touchend', () => { touch = null; });
+const stopTouch = () => { touch = null; game.input.want = null; };
+canvas.addEventListener('touchend', stopTouch);
+canvas.addEventListener('touchcancel', stopTouch);
+for (const [id, key] of [['btnShoot', 'fireHeld'], ['btnDash', 'dashHeld']]) {
+  const b = $(id);
+  b.addEventListener('pointerdown', e => { game[key] = true; if (key === 'fireHeld') game.fireTap = true; else startDash(); e.preventDefault(); });
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => { game[key] = false; });
+}
 
 // --- simulation --------------------------------------------------------------------
 function update(dt) {
   if (game.screen !== 'play') return;
   game.time += dt;
   const { world, player } = game;
-  player.turnLoss = stat('dashTurnLoss');
   const wasDashing = game.dashing;
-  game.dashing = player.straight >= stat('dashAfter');
-  if (game.dashing && !wasDashing) audio.sfx('dash');
-  if (wasDashing && !game.dashing && weaponLevel('shockwave')) { const q = actorPos(player); ring(q.x, q.y, tunables.shockRadius); audio.sfx('hit'); for (const e of [...game.enemies]) if (Math.hypot(e.x - q.x, e.y - q.y) <= tunables.shockRadius) damageEnemy(e, weaponLevel('shockwave')); }
+  if (game.dashT > 0) game.dashT = Math.max(0, game.dashT - dt);
+  game.dashing = game.dashT > 0;
+  if (wasDashing && !game.dashing) endDash(actorPos(player));
   const here = world.trapAt(Math.round(actorPos(player).x), Math.round(actorPos(player).y));
   const speed = stat('playerSpeed') * (game.dashing ? stat('dashMult') : 1) * (game.mutator?.speedMul || 1) * (here?.type === 'goo' ? tunables.gooSlow : 1);
-  advance(player, speed * dt, playerChooser(world, game.input), p => {
+  const chooser = playerChooser(world, game.input, () => game.dashing);
+  advance(player, speed * dt, chooser, p => {
+    if (game.dashing && stat('dashMines') > 0) game.mines.push({ x: p.x, y: p.y });
     if (world.takePip(p.x, p.y)) gainPip();
     const ring = world.ringAtTile(p.x, p.y);
     if (ring > game.depth) { game.depth = ring; audio.setIntensity(ring); game.score += tunables.depthBonus; if (ring % tunables.biomeSpan === 0) rollMutator(); }
@@ -377,7 +420,7 @@ function update(dt) {
   for (let i = game.enemies.length - 1; i >= 0; i--) {
     const e = game.enemies[i], ep = actorPos(e);
     e.hitCd = Math.max(0, e.hitCd - dt);
-    if (Math.hypot(ep.x - pp.x, ep.y - pp.y) >= tunables.hitRadius + (game.dashing ? weaponLevel('lance') * tunables.lanceReach : 0)) continue;
+    if (Math.hypot(ep.x - pp.x, ep.y - pp.y) >= tunables.hitRadius + (game.dashing ? stat('dashReach') : 0)) continue;
     if (game.power > 0) { killEnemy(i, ep); audio.sfx('kill'); } // powered up: eat them
     else if (game.dashing) { // dashing is the attack: it damages, you take nothing
       if (e.hitCd > 0) continue;
@@ -396,6 +439,8 @@ function update(dt) {
   updateWeapons(dt, pp);
   game.shake = Math.max(0, game.shake - dt);
   const lead = player.moving ? tunables.camLead * (game.dashing ? 1.5 : 1) : 0;
+  const cdv = (v, m) => Math.max(0, Math.min(1, v / m)) * 360;
+  $('btnShoot').style.setProperty('--cd', cdv(game.shootCd, stat('shootCd')) + 'deg'); $('btnDash').style.setProperty('--cd', cdv(game.dashCd, stat('dashCd')) + 'deg');
   const k = 1 - Math.exp(-tunables.camSmooth * dt);
   game.cam.x += (pp.x + d[0] * lead - game.cam.x) * k;
   game.cam.y += (pp.y + d[1] * lead - game.cam.y) * k;
@@ -478,17 +523,32 @@ function draw() {
     }
   }
   const pp = actorPos(game.player), cx = ox + (pp.x + 0.5) * cell, cy = oy + (pp.y + 0.5) * cell, d = DIRS[game.player.dir];
-  if (game.dashing) for (let i = 1; i <= 3; i++) {
-    ctx.globalAlpha = 0.3 / i; ctx.fillStyle = tunables.dashColor;
-    ctx.beginPath(); ctx.arc(cx - d[0] * i * cell * 0.45, cy - d[1] * i * cell * 0.45, cell * 0.4, 0, 7); ctx.fill();
+  if (game.dashing) for (let i = 1; i <= 4; i++) {
+    ctx.globalAlpha = 0.35 / i; ctx.fillStyle = tunables.dashColor;
+    ctx.beginPath(); ctx.arc(cx - d[0] * i * cell * 0.5, cy - d[1] * i * cell * 0.5, cell * 0.4, 0, 7); ctx.fill();
   }
   ctx.globalAlpha = game.invuln > 0 && Math.floor(game.invuln * 12) % 2 ? 0.35 : 1;
-  halo(game.dashing ? tunables.dashColor : (game.char?.color || tunables.player), cx, cy, cell * (game.dashing ? 1.7 : 1.1));
+  const body = game.dashing ? tunables.dashColor : (game.char?.color || tunables.player), tt2 = performance.now() / 1000, ang = Math.atan2(d[1], d[0]);
+  halo(body, cx, cy, cell * (game.dashing ? 1.7 : 1.1));
   if (game.power > 0) { ctx.strokeStyle = '#facc15'; ctx.lineWidth = Math.max(2, cell / 10); ctx.beginPath(); ctx.arc(cx, cy, cell * 0.62, -1.57, -1.57 + 6.28 * (game.power / tunables.powerTime)); ctx.stroke(); }
-  ctx.fillStyle = game.dashing ? tunables.dashColor : (game.char?.color || tunables.player);
-  ctx.beginPath(); ctx.arc(cx, cy, cell * 0.4, 0, 7); ctx.fill();
+  ctx.save(); ctx.translate(cx, cy);
+  const lw = Math.max(1.5, cell / 12), has = n => stat(n) > 0;
+  ctx.strokeStyle = '#e6ecff'; ctx.fillStyle = '#e6ecff'; ctx.lineWidth = lw;
+  const barrel = (a, len, w) => { ctx.save(); ctx.rotate(a); ctx.fillStyle = '#cbd5e1'; ctx.fillRect(cell * 0.2, -w / 2, cell * len, w); ctx.restore(); };
+  barrel(ang, 0.38, cell * 0.12); // default Shoot barrel
+  if (stat('splitShots') > 0) { barrel(ang + 0.5, 0.3, cell * 0.09); barrel(ang - 0.5, 0.3, cell * 0.09); }
+  if (has('pierce')) { ctx.save(); ctx.rotate(ang); ctx.fillStyle = '#fef08a'; ctx.beginPath(); ctx.moveTo(cell * 0.6, 0); ctx.lineTo(cell * 0.48, -cell * 0.07); ctx.lineTo(cell * 0.48, cell * 0.07); ctx.fill(); ctx.restore(); }
+  if (has('dashReach')) { ctx.save(); ctx.rotate(ang); ctx.fillStyle = '#e2e8f0'; ctx.beginPath(); ctx.moveTo(cell * 0.85, 0); ctx.lineTo(cell * 0.5, -cell * 0.06); ctx.lineTo(cell * 0.5, cell * 0.06); ctx.fill(); ctx.restore(); }
+  if (has('autofire')) { const a = tt2 * 3; ctx.fillStyle = '#22d3ee'; ctx.beginPath(); ctx.arc(Math.cos(a) * cell * 0.62, Math.sin(a) * cell * 0.62, cell * 0.1, 0, 7); ctx.fill(); }
+  if (has('mineOn') || has('dashMines')) { ctx.fillStyle = '#ef4444'; for (let k = 0; k < 4; k++) { const a = k * 1.571 + 0.785; ctx.beginPath(); ctx.moveTo(Math.cos(a) * cell * 0.58, Math.sin(a) * cell * 0.58); ctx.lineTo(Math.cos(a + 0.2) * cell * 0.4, Math.sin(a + 0.2) * cell * 0.4); ctx.lineTo(Math.cos(a - 0.2) * cell * 0.4, Math.sin(a - 0.2) * cell * 0.4); ctx.fill(); } }
+  if (has('dashShock') || has('shotShock')) { ctx.globalAlpha *= 0.5 + 0.3 * Math.sin(tt2 * 5); ctx.strokeStyle = '#fde68a'; ctx.beginPath(); ctx.arc(0, 0, cell * (0.55 + 0.05 * Math.sin(tt2 * 5)), 0, 7); ctx.stroke(); ctx.globalAlpha = game.invuln > 0 && Math.floor(game.invuln * 12) % 2 ? 0.35 : 1; }
+  if (has('dashVolley')) { ctx.fillStyle = '#f472b6'; for (let k = 0; k < 4; k++) { const a = k * 1.571; ctx.fillRect(Math.cos(a) * cell * 0.45 - cell * 0.05, Math.sin(a) * cell * 0.45 - cell * 0.05, cell * 0.1, cell * 0.1); } }
+  if (stat('dashMult') > tunables.dashMult || stat('dashCd') < tunables.dashCd) { ctx.fillStyle = tunables.dashColor; ctx.beginPath(); ctx.moveTo(-d[0] * cell * 0.62, -d[1] * cell * 0.62); ctx.lineTo(-d[0] * cell * 0.38 - d[1] * cell * 0.12, -d[1] * cell * 0.38 + d[0] * cell * 0.12); ctx.lineTo(-d[0] * cell * 0.38 + d[1] * cell * 0.12, -d[1] * cell * 0.38 - d[0] * cell * 0.12); ctx.fill(); }
+  ctx.fillStyle = body; ctx.beginPath(); ctx.arc(0, 0, cell * 0.4, 0, 7); ctx.fill();
+  if (game.perks.length > 1) { ctx.strokeStyle = body; ctx.globalAlpha *= 0.6; ctx.lineWidth = lw * Math.min(3, 0.5 + game.perks.length / 6); ctx.beginPath(); ctx.arc(0, 0, cell * 0.47, 0, 7); ctx.stroke(); ctx.globalAlpha = game.invuln > 0 && Math.floor(game.invuln * 12) % 2 ? 0.35 : 1; }
   ctx.fillStyle = '#070b18';
-  ctx.beginPath(); ctx.arc(cx + d[0] * cell * 0.17, cy + d[1] * cell * 0.17 - cell * 0.05, cell * 0.08, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.arc(d[0] * cell * 0.17, d[1] * cell * 0.17 - cell * 0.05, cell * 0.08, 0, 7); ctx.fill();
+  ctx.restore();
   ctx.globalAlpha = 1;
   if (game.mutator?.dark) {
     const rad = cell * game.mutator.dark, gr = ctx.createRadialGradient(cx, cy, rad * 0.35, cx, cy, rad);
