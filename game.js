@@ -6,6 +6,8 @@ import { makeActor, actorPos, advance, reverse, playerChooser, enemyChooser } fr
 
 const load = f => fetch('data/' + f).then(r => r.json());
 const [tunables, rooms, biomes, perkRows, enemyRows] = await Promise.all([load('tunables.json'), load('rooms.json'), load('biomes.json'), load('perks.json'), load('enemies.json')]);
+const bodyRows = await load('bodies.json');
+const bodyById = Object.fromEntries(bodyRows.map(b => [b.id, b]));
 const enemyById = Object.fromEntries(enemyRows.map(e => [e.id, e]));
 
 const seen = new Set(JSON.parse(localStorage.getItem('gobz:seen') || '[]'));
@@ -57,9 +59,11 @@ function spawnEnemies(c) {
     const e = makeActor(t, ['up', 'down', 'left', 'right'][Math.floor(rnd() * 4)]);
     e.row = row;
     e.hp = row.hp;
+    e.home = c.floor;
+    if (rnd() < Math.min(tunables.bodyMax, tunables.bodyPerRing * c.ring)) { e.body = bodyRows[Math.floor(rnd() * bodyRows.length)]; e.hp += e.body.hpAdd || 0; e.blinkT = e.body.blinkEvery || 0; }
     e.hitCd = 0;
     e.chunk = c.cx + ',' + c.cy;
-    e.speed = row.speed * Math.min(tunables.enemyRingSpeedMax, 1 + tunables.enemyRingSpeed * c.ring);
+    e.speed = row.speed * Math.min(tunables.enemyRingSpeedMax, 1 + tunables.enemyRingSpeed * c.ring) * (e.body?.speedMul || 1);
     e.choose = enemyChooser(game.world, row, () => ({ x: game.player.x, y: game.player.y, dir: game.player.dir, power: game.power }));
     game.enemies.push(e);
   }
@@ -81,6 +85,12 @@ function spawnPickup(type) {
 function killEnemy(i, ep) {
   const e = game.enemies[i];
   game.enemies.splice(i, 1);
+  if (e.body?.id === 'splitter') for (const dir of ['left', 'right']) {
+    const m = makeActor({ x: e.x, y: e.y }, dir);
+    Object.assign(m, { row: { ...enemyById.slime, name: 'Mini Slime', hp: 1 }, hp: 1, hitCd: 0.6, chunk: e.chunk, home: e.home, speed: 5.2, mini: true });
+    m.choose = enemyChooser(game.world, m.row, () => ({ x: game.player.x, y: game.player.y, dir: game.player.dir, power: game.power }));
+    game.enemies.push(m);
+  }
   burst(ep.x, ep.y, e.row.color, 16);
   game.kills++; game.score += tunables.killScore; game.xp += tunables.killXp;
   hud();
@@ -240,7 +250,17 @@ function update(dt) {
   game.invuln = Math.max(0, game.invuln - dt);
   for (const e of game.enemies) {
     if (Math.hypot(e.x - player.x, e.y - player.y) > tunables.activeTiles) continue;
-    advance(e, e.speed * dt, e.choose);
+    let sp = e.speed;
+    if (e.body?.id === 'charger') sp *= e.straight >= 3 ? tunables.chargerFast : tunables.chargerSlow;
+    if (e.body?.id === 'blinker') {
+      e.blinkT -= dt;
+      if (e.blinkT <= 0) {
+        const t = e.home[Math.floor(Math.random() * e.home.length)];
+        if (Math.hypot(t.x - player.x, t.y - player.y) >= 6) { e.x = t.x; e.y = t.y; e.t = 0; e.straight = 0; e.blinkT = e.body.blinkEvery; burst(t.x, t.y, '#ffffff', 6); }
+        else e.blinkT = 0.3;
+      }
+    }
+    advance(e, sp * dt, e.choose);
   }
   game.power = Math.max(0, game.power - dt);
   for (let i = game.pickups.length - 1; i >= 0; i--) {
@@ -255,7 +275,7 @@ function update(dt) {
   for (const e of game.enemies) {
     if (Math.abs(e.x - game.cam.x) < halfW && Math.abs(e.y - game.cam.y) < halfH) {
       e.onScreen = (e.onScreen || 0) + dt;
-      if (e.onScreen >= 1) discover(e.row.id, e.row.name);
+      if (e.onScreen >= 1) { discover(e.row.id, e.row.name); if (e.body) discover('body:' + e.body.id, e.body.name + ' body'); }
     } else e.onScreen = 0;
   }
   for (let i = game.enemies.length - 1; i >= 0; i--) {
@@ -267,6 +287,7 @@ function update(dt) {
       if (e.hitCd > 0) continue;
       e.hp -= stat('dashDamage'); e.hitCd = tunables.hitCooldown;
       burst(ep.x, ep.y, e.row.color, 6); audio.sfx('kill');
+      if (e.body?.thorns && game.invuln <= 0) { game.hp -= e.body.thorns; game.invuln = stat('invuln'); game.shake = 0.25; audio.sfx('hit'); if (game.hp <= 0) { hud(); return gameOver(); } hud(); }
       if (e.hp <= 0) killEnemy(i, ep);
     } else if (game.invuln <= 0) { // otherwise contact hurts and the enemy survives
       game.hp--; game.invuln = stat('invuln'); game.shake = 0.25; audio.sfx('hit');
@@ -321,8 +342,12 @@ function draw() {
     const ep = actorPos(e), ex = ox + (ep.x + 0.5) * cell, ey = oy + (ep.y + 0.5) * cell;
     if (ex < -cell || ey < -cell || ex > canvas.width + cell || ey > canvas.height + cell) continue;
     const ed = DIRS[e.dir], idle = e.row.behaviour === 'lurk' && !e.moving;
-    ctx.globalAlpha = idle ? 0.55 : 1; ctx.fillStyle = e.row.color;
-    ctx.beginPath(); ctx.arc(ex, ey, cell * 0.38, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+    ctx.globalAlpha = idle ? 0.55 : (e.body?.id === 'blinker' && e.blinkT < 1 && Math.floor(e.blinkT * 10) % 2 ? 0.25 : 1); ctx.fillStyle = e.row.color;
+    if (e.body?.id === 'spiky') { ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = Math.max(1, cell / 14); for (let k = 0; k < 8; k++) { const a = k * 0.785; ctx.beginPath(); ctx.moveTo(ex + Math.cos(a) * cell * 0.36, ey + Math.sin(a) * cell * 0.36); ctx.lineTo(ex + Math.cos(a) * cell * 0.52, ey + Math.sin(a) * cell * 0.52); ctx.stroke(); } }
+    if (e.body?.id === 'charger') { ctx.strokeStyle = e.row.color; ctx.lineWidth = Math.max(1, cell / 12); ctx.beginPath(); ctx.arc(ex, ey, cell * 0.5, 0, 7); ctx.stroke(); }
+    ctx.beginPath(); ctx.arc(ex, ey, cell * (e.mini ? 0.26 : 0.38), 0, 7); ctx.fill();
+    if (e.body?.id === 'splitter') { ctx.strokeStyle = '#070b18'; ctx.lineWidth = Math.max(1, cell / 14); ctx.beginPath(); ctx.moveTo(ex, ey - cell * 0.38); ctx.lineTo(ex, ey + cell * 0.38); ctx.stroke(); }
+    ctx.globalAlpha = 1;
     ctx.fillStyle = '#070b18';
     for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(ex + ed[0] * cell * 0.12 + s * cell * 0.13 * Math.abs(ed[1]), ey + ed[1] * cell * 0.12 + s * cell * 0.13 * Math.abs(ed[0]) - cell * 0.04, cell * 0.07, 0, 7); ctx.fill(); }
   }
@@ -379,6 +404,12 @@ function openLibrary() {
     li.innerHTML = known
       ? `<i style="background:${e.color}"></i><div><b>${e.name}</b> <small>HP ${e.hp} · speed ${e.speed} · ${where}</small><br>${e.desc}</div>`
       : '<i style="background:#374151"></i><div><b>???</b><br><small>Not seen yet</small></div>';
+    return li;
+  }));
+  const bl = document.createElement('li'); bl.innerHTML = '<div><b>Bodies</b> <small>abilities that can appear on any enemy</small></div>'; list.append(bl);
+  list.append(...bodyRows.map(b => {
+    const known = seen.has('body:' + b.id), li = document.createElement('li');
+    li.innerHTML = known ? `<i style="background:#f8fafc"></i><div><b>${b.name}</b><br>${b.desc}</div>` : '<i style="background:#374151"></i><div><b>???</b><br><small>Not seen yet</small></div>';
     return li;
   }));
   $('libCount').textContent = `${enemyRows.filter(e => seen.has(e.id)).length}/${enemyRows.length}`;

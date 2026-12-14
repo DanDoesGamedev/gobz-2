@@ -1,0 +1,6 @@
+[
+  { "id": "spiky",    "name": "Spiky",    "hpAdd": 1, "speedMul": 0.85, "thorns": 1, "desc": "Covered in spikes: hitting it with a dash hurts you too. Slower and tougher." },
+  { "id": "charger",  "name": "Charger",  "speedMul": 1, "desc": "Crawls through corners but charges very fast down straight corridors." },
+  { "id": "blinker",  "name": "Blinker",  "speedMul": 1, "blinkEvery": 8, "desc": "Flickers, then teleports elsewhere every 8 seconds, never close to you." },
+  { "id": "splitter", "name": "Splitter", "speedMul": 1, "desc": "Bursts into two mini slimes when it dies." }
+]
