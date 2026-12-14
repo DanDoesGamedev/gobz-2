@@ -9,7 +9,25 @@
     "enemies": [
       "slime",
       "bat"
-    ]
+    ],
+    "music": {
+      "bpm": 118,
+      "root": 45,
+      "scale": [
+        0,
+        2,
+        4,
+        7,
+        9
+      ],
+      "wave": "triangle",
+      "prog": [
+        0,
+        0,
+        3,
+        4
+      ]
+    }
   },
   {
     "id": "crypt",
@@ -21,7 +39,27 @@
     "enemies": [
       "skull",
       "wraith"
-    ]
+    ],
+    "music": {
+      "bpm": 124,
+      "root": 43,
+      "scale": [
+        0,
+        2,
+        3,
+        5,
+        7,
+        8,
+        10
+      ],
+      "wave": "sawtooth",
+      "prog": [
+        0,
+        5,
+        3,
+        4
+      ]
+    }
   },
   {
     "id": "magma",
@@ -34,7 +72,27 @@
       "imp",
       "lurker",
       "bat"
-    ]
+    ],
+    "music": {
+      "bpm": 132,
+      "root": 40,
+      "scale": [
+        0,
+        1,
+        4,
+        5,
+        7,
+        8,
+        11
+      ],
+      "wave": "square",
+      "prog": [
+        0,
+        1,
+        0,
+        5
+      ]
+    }
   },
   {
     "id": "frost",
@@ -47,6 +105,26 @@
       "golem",
       "wraith",
       "skull"
-    ]
+    ],
+    "music": {
+      "bpm": 112,
+      "root": 47,
+      "scale": [
+        0,
+        2,
+        4,
+        6,
+        7,
+        9,
+        11
+      ],
+      "wave": "sine",
+      "prog": [
+        0,
+        4,
+        5,
+        3
+      ]
+    }
   }
 ]

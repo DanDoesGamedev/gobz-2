@@ -1,12 +1,15 @@
 // Entry point. Content lives in data/*.json, logic in js/.
 import { createWorld } from './js/world.js';
 import { DIRS, OPPOSITE } from './js/maze.js';
+import { createAudio } from './js/audio.js';
 import { makeActor, actorPos, advance, reverse, playerChooser, enemyChooser } from './js/actors.js';
 
 const load = f => fetch('data/' + f).then(r => r.json());
 const [tunables, rooms, biomes, perkRows, enemyRows] = await Promise.all([load('tunables.json'), load('rooms.json'), load('biomes.json'), load('perks.json'), load('enemies.json')]);
 const enemyById = Object.fromEntries(enemyRows.map(e => [e.id, e]));
 
+const audio = createAudio();
+window.gobzAudio = audio;
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const $ = id => document.getElementById(id);
@@ -56,6 +59,7 @@ function burst(x, y, color, n) {
 
 function gameOver() {
   game.screen = 'over';
+  audio.stopMusic(); audio.sfx('over');
   if (game.score > game.best) { game.best = game.score; localStorage.setItem('gobz:best', game.best); }
   $('finalScore').textContent = game.score;
   $('bestScore').textContent = game.best;
@@ -64,7 +68,9 @@ function gameOver() {
 }
 
 function play() {
+  audio.init();
   newRun();
+  audio.setMusic(game.world.biomeAtTile(3, 3).music);
   game.screen = 'play';
   $('title').hidden = true;
   $('over').hidden = true;
@@ -86,6 +92,7 @@ function gainPip() {
   game.score += tunables.pipScore;
   game.pips++;
   if (game.pips % tunables.rerollEvery === 0) game.rerolls++;
+  audio.sfx('pip');
   game.xp += tunables.pipXp * stat('xpMul');
   while (game.xp >= xpNeeded(game.level)) { game.xp -= xpNeeded(game.level); game.level++; game.pending++; }
 }
@@ -106,11 +113,13 @@ function rollOffer() {
 }
 function openPerks() {
   game.screen = 'perk';
+  audio.sfx('levelup');
   rollOffer();
   $('perkLevel').textContent = game.level - game.pending + 1;
   $('perkPick').hidden = false;
 }
 function pickPerk(p) {
+  audio.sfx('pick');
   game.perks.push(p);
   if (p.mods.maxHp) game.hp += p.mods.maxHp.add || 0;
   game.pending--;
@@ -165,13 +174,16 @@ canvas.addEventListener('touchend', () => { touch = null; });
 function update(dt) {
   if (game.screen !== 'play') return;
   const { world, player } = game;
+  const wasDashing = game.dashing;
   game.dashing = player.straight >= stat('dashAfter');
+  if (game.dashing && !wasDashing) audio.sfx('dash');
   const speed = stat('playerSpeed') * (game.dashing ? stat('dashMult') : 1);
   advance(player, speed * dt, playerChooser(world, game.input), p => {
     if (world.takePip(p.x, p.y)) gainPip();
     const ring = world.ringAtTile(p.x, p.y);
     if (ring > game.depth) { game.depth = ring; game.score += tunables.depthBonus; }
     world.around(p.x, p.y, tunables.loadRadius, tunables.keepRadius);
+    audio.setMusic(world.biomeAtTile(p.x, p.y).music);
     hud();
   });
   const pp = actorPos(player), d = DIRS[player.dir];
@@ -196,9 +208,10 @@ function update(dt) {
     game.enemies.splice(i, 1);
     burst(ep.x, ep.y, e.row.color, 14);
     game.kills++;
+    audio.sfx('kill');
     if (game.dashing) { game.score += tunables.killScore; game.xp += tunables.killXp; }
     else if (game.invuln <= 0) {
-      game.hp--; game.invuln = stat('invuln'); game.shake = 0.25;
+      game.hp--; game.invuln = stat('invuln'); game.shake = 0.25; audio.sfx('hit');
       if (game.hp <= 0) { hud(); return gameOver(); }
     }
     hud();
@@ -268,6 +281,11 @@ function draw() {
   ctx.beginPath(); ctx.arc(cx + d[0] * cell * 0.17, cy + d[1] * cell * 0.17 - cell * 0.05, cell * 0.08, 0, 7); ctx.fill();
   ctx.globalAlpha = 1;
 }
+
+const mute = $('btnMute');
+const showMute = () => { mute.textContent = audio.muted ? '🔇' : '🔊'; mute.setAttribute('aria-pressed', audio.muted); };
+mute.addEventListener('click', () => { audio.setMuted(!audio.muted); audio.init(); showMute(); });
+showMute();
 
 newRun(); // show the world behind the title
 resize();
