@@ -31,3 +31,4 @@ Newest at the bottom. Never edit an old entry; add a new one that supersedes it.
 | 2026-12-14 | Library as cards (#53): drawn portraits, stats, locked silhouettes; adds Bodies, Mutators, Perks sections (perks discovered on pick) | User request | Card speed shows raw row speed, before the 0.6 global multiplier |
 | 2026-12-14 | Biome fx (#54): per-biome ambient particles (spores, wisps, embers, snow) and animated tile colour-grade as a Canvas 2D stand-in for a shader; biomes other than yours are greyed/dimmed (mutedLit 0.3) and light up over ~1s on entry | User request | No WebGL; 60fps headless at desktop and 390x844 |
 | 2026-12-14 | v1.3 live: weapons, visual pass, library cards, biome fx | User batches 2 and 3 | |
+| 2026-12-14 | Game renamed Gobz 2 (was Gobz 2026); the 2024 itch.io OGAM game is Gobz 1. localStorage keys keep the `gobz:` prefix so saves survive | Avoids hub card clash; renaming keys would wipe progress | |
