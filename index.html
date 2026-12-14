@@ -28,10 +28,14 @@
     #title[hidden], #over[hidden], #perkPick[hidden], #library[hidden], #toast[hidden] { display: none; }
     #library { z-index: 6; overflow-y: auto; justify-content: flex-start; padding-top: 60px; background: #070b18; }
     #library h1 small { font-size: 1rem; color: #e6ecff; }
-    #libList { list-style: none; margin: 0; padding: 0; width: min(420px, 92vw); text-align: left; display: flex; flex-direction: column; gap: 10px; }
-    #libList li { display: flex; gap: 12px; align-items: flex-start; font-size: .95rem; line-height: 1.35; }
-    #libList i { flex: none; width: 20px; height: 20px; border-radius: 50%; margin-top: 3px; }
-    #libList small { opacity: .7; }
+    #libList { width: min(900px, 96vw); text-align: left; }
+    #libList h2 { margin: 18px 0 8px; font-size: 1.1rem; color: #22d3ee; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+    .card { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px; border: 1px solid #22d3ee55; border-radius: 10px; background: #0d1426; font-size: .85rem; line-height: 1.3; }
+    .card.locked { opacity: .6; }
+    .card canvas { width: 72px; height: 72px; }
+    .card small { display: block; opacity: .7; margin-bottom: 4px; }
+    .card p { margin: 0; max-width: none; }
     #chars { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: min(420px, 94vw); }
     button.char { display: flex; gap: 8px; align-items: center; text-align: left; font-size: .9rem; padding: 8px 10px; min-height: 52px; border-width: 1px; border-radius: 8px; }
     button.char.on { border-color: #facc15; border-width: 2px; }

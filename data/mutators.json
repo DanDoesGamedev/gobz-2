@@ -1,6 +1,32 @@
 [
-  { "id": "hyper",     "name": "Hyper",           "text": "You and enemies move 50% faster. Levels need 50% more XP.", "speedMul": 1.5, "xpNeedMul": 1.5 },
-  { "id": "lightsout", "name": "Lights Out",      "text": "The maze is dark. Only a small circle around you is lit.",  "dark": 5.5 },
-  { "id": "madworld",  "name": "Madworld",        "text": "Every enemy wanders at random. Chaos, but no hunters.",     "behaviour": "wander" },
-  { "id": "statues",   "name": "Musical Statues", "text": "Every enemy sleeps until you get within 7 tiles.",           "behaviour": "lurk", "sight": 7 }
+ {
+  "id": "hyper",
+  "name": "Hyper",
+  "text": "You and enemies move 50% faster. Levels need 50% more XP.",
+  "speedMul": 1.5,
+  "xpNeedMul": 1.5,
+  "icon": "⚡"
+ },
+ {
+  "id": "lightsout",
+  "name": "Lights Out",
+  "text": "The maze is dark. Only a small circle around you is lit.",
+  "dark": 5.5,
+  "icon": "🌑"
+ },
+ {
+  "id": "madworld",
+  "name": "Madworld",
+  "text": "Every enemy wanders at random. Chaos, but no hunters.",
+  "behaviour": "wander",
+  "icon": "🌀"
+ },
+ {
+  "id": "statues",
+  "name": "Musical Statues",
+  "text": "Every enemy sleeps until you get within 7 tiles.",
+  "behaviour": "lurk",
+  "sight": 7,
+  "icon": "🗿"
+ }
 ]
