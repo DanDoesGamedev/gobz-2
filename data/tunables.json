@@ -44,5 +44,9 @@
   "powerEvery": 75,
   "powerTime": 5,
   "pickupMinDist": 9,
-  "pickupMaxDist": 28
+  "pickupMaxDist": 28,
+  "bodyPerRing": 0.06,
+  "bodyMax": 0.55,
+  "chargerFast": 1.9,
+  "chargerSlow": 0.6
 }
