@@ -8,6 +8,19 @@ const load = f => fetch('data/' + f).then(r => r.json());
 const [tunables, rooms, biomes, perkRows, enemyRows] = await Promise.all([load('tunables.json'), load('rooms.json'), load('biomes.json'), load('perks.json'), load('enemies.json')]);
 const enemyById = Object.fromEntries(enemyRows.map(e => [e.id, e]));
 
+const seen = new Set(JSON.parse(localStorage.getItem('gobz:seen') || '[]'));
+function discover(key, name) {
+  if (seen.has(key)) return;
+  seen.add(key);
+  localStorage.setItem('gobz:seen', JSON.stringify([...seen]));
+  toast('Library updated: ' + name);
+}
+let toastTimer = 0;
+function toast(text) {
+  const t = document.getElementById('toast');
+  t.textContent = text; t.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 2600);
+}
 const audio = createAudio();
 window.gobzAudio = audio;
 const canvas = document.getElementById('game');
@@ -214,6 +227,13 @@ function update(dt) {
     if (Math.hypot(e.x - player.x, e.y - player.y) > tunables.activeTiles) continue;
     advance(e, e.speed * dt, e.choose);
   }
+  const halfW = canvas.width / cell / 2 + 0.5, halfH = canvas.height / cell / 2 + 0.5;
+  for (const e of game.enemies) {
+    if (Math.abs(e.x - game.cam.x) < halfW && Math.abs(e.y - game.cam.y) < halfH) {
+      e.onScreen = (e.onScreen || 0) + dt;
+      if (e.onScreen >= 1) discover(e.row.id, e.row.name);
+    } else e.onScreen = 0;
+  }
   for (let i = game.enemies.length - 1; i >= 0; i--) {
     const e = game.enemies[i], ep = actorPos(e);
     e.hitCd = Math.max(0, e.hitCd - dt);
@@ -310,3 +330,21 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+
+// --- library ---------------------------------------------------------------------
+function openLibrary() {
+  const list = $('libList');
+  list.replaceChildren(...enemyRows.map(e => {
+    const known = seen.has(e.id), li = document.createElement('li');
+    const where = biomes.filter(b => b.enemies.includes(e.id)).map(b => b.name).join(', ');
+    li.innerHTML = known
+      ? `<i style="background:${e.color}"></i><div><b>${e.name}</b> <small>HP ${e.hp} · speed ${e.speed} · ${where}</small><br>${e.desc}</div>`
+      : '<i style="background:#374151"></i><div><b>???</b><br><small>Not seen yet</small></div>';
+    return li;
+  }));
+  $('libCount').textContent = `${enemyRows.filter(e => seen.has(e.id)).length}/${enemyRows.length}`;
+  $('library').hidden = false;
+}
+for (const id of ['btnLib', 'btnLib2']) $(id).addEventListener('click', openLibrary);
+$('btnLibClose').addEventListener('click', () => { $('library').hidden = true; });
+addEventListener('keydown', e => { if (e.code === 'Escape') $('library').hidden = true; });
