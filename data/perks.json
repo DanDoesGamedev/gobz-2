@@ -1,133 +1,242 @@
 [
-  {
-    "id": "hotstart",
-    "icon": "🔥",
-    "name": "Hot Start",
-    "text": "Dash starts 1 tile sooner",
-    "mods": {
-      "dashAfter": {
-        "add": -1
-      }
-    }
-  },
-  {
-    "id": "longlegs",
-    "icon": "🦵",
-    "name": "Long Legs",
-    "text": "+10% move speed",
-    "mods": {
-      "playerSpeed": {
-        "mul": 1.1
-      }
-    }
-  },
-  {
-    "id": "afterburn",
-    "icon": "🚀",
-    "name": "Afterburner",
-    "text": "Dash is +0.25 faster",
-    "mods": {
-      "dashMult": {
-        "add": 0.25
-      }
-    }
-  },
-  {
-    "id": "magnet",
-    "icon": "🧲",
-    "name": "Magnet",
-    "text": "Eat pips from 1 tile away",
-    "mods": {
-      "magnet": {
-        "add": 1
-      }
-    }
-  },
-  {
-    "id": "lucky",
-    "icon": "🍀",
-    "name": "Lucky Pips",
-    "text": "+25% XP from pips",
-    "mods": {
-      "xpMul": {
-        "mul": 1.25
-      }
-    }
-  },
-  {
-    "id": "heart",
-    "icon": "❤️",
-    "name": "Spare Heart",
-    "text": "+1 max heart, healed",
-    "mods": {
-      "maxHp": {
-        "add": 1
-      }
-    }
-  },
-  {
-    "id": "thick",
-    "icon": "🛡️",
-    "name": "Thick Skin",
-    "text": "Longer invulnerability after a hit",
-    "mods": {
-      "invuln": {
-        "add": 0.8
-      }
-    }
-  },
-  {
-    "id": "smooth",
-    "icon": "🌀",
-    "name": "Smooth Turns",
-    "text": "Corners cost 1 less dash momentum",
-    "mods": {
-      "dashTurnLoss": {
-        "add": -1
-      }
-    }
-  },
-  {
-    "id": "heavy",
-    "icon": "💥",
-    "name": "Heavy Dash",
-    "text": "Dashing hits for +1 damage",
-    "mods": {
-      "dashDamage": {
-        "add": 1
-      }
-    }
-  },
-  {
-    "id": "pipshot",
-    "icon": "🔫",
-    "weapon": "pipshot",
-    "name": "Pip Shot",
-    "text": "Autofire pips at nearby enemies. Ammo = pips eaten (max 20)",
-    "mods": {}
-  },
-  {
-    "id": "mine",
-    "icon": "💣",
-    "weapon": "mine",
-    "name": "Mines",
-    "text": "Drop a mine every 15 pips: blast on contact",
-    "mods": {}
-  },
-  {
-    "id": "shockwave",
-    "icon": "📣",
-    "weapon": "shockwave",
-    "name": "Shockwave",
-    "text": "Stopping a dash blasts nearby enemies",
-    "mods": {}
-  },
-  {
-    "id": "lance",
-    "icon": "🗡️",
-    "weapon": "lance",
-    "name": "Lance",
-    "text": "Dash reaches half a tile further",
-    "mods": {}
+ {
+  "id": "quickdash",
+  "icon": "🔥",
+  "name": "Quick Dash",
+  "text": "Dash cooldown -25%",
+  "mods": {
+   "dashCd": {
+    "mul": 0.75
+   }
   }
+ },
+ {
+  "id": "longdash",
+  "icon": "⏱️",
+  "name": "Long Dash",
+  "text": "Dash lasts +0.15s",
+  "mods": {
+   "dashTime": {
+    "add": 0.15
+   }
+  }
+ },
+ {
+  "id": "afterburn",
+  "icon": "🚀",
+  "name": "Afterburner",
+  "text": "Dash is +0.4 faster",
+  "mods": {
+   "dashMult": {
+    "add": 0.4
+   }
+  }
+ },
+ {
+  "id": "heavy",
+  "icon": "💥",
+  "name": "Heavy Hitter",
+  "text": "+1 dash damage, shots hit 50% harder",
+  "mods": {
+   "dashDamage": {
+    "add": 1
+   },
+   "shootDamage": {
+    "mul": 1.5
+   }
+  },
+  "synergy": "Dash + Shoot"
+ },
+ {
+  "id": "lance",
+  "icon": "🗡️",
+  "name": "Lance",
+  "text": "Dash reaches half a tile further",
+  "mods": {
+   "dashReach": {
+    "add": 0.5
+   }
+  }
+ },
+ {
+  "id": "shockwave",
+  "icon": "📣",
+  "name": "Shockwave",
+  "text": "Ending a dash blasts nearby enemies",
+  "mods": {
+   "dashShock": {
+    "add": 1
+   }
+  }
+ },
+ {
+  "id": "trailmine",
+  "icon": "🧨",
+  "name": "Trail Mines",
+  "text": "Dash drops mines along its path",
+  "mods": {
+   "dashMines": {
+    "add": 1
+   }
+  },
+  "synergy": "Dash + Mines"
+ },
+ {
+  "id": "volley",
+  "icon": "🎆",
+  "name": "Dash Volley",
+  "text": "Ending a dash fires shots in 4 directions",
+  "mods": {
+   "dashVolley": {
+    "add": 1
+   }
+  },
+  "synergy": "Dash + Shoot"
+ },
+ {
+  "id": "rapid",
+  "icon": "🔫",
+  "name": "Rapid Fire",
+  "text": "Shoot cooldown -30%",
+  "mods": {
+   "shootCd": {
+    "mul": 0.7
+   }
+  }
+ },
+ {
+  "id": "autofire",
+  "icon": "🎯",
+  "name": "Autofire",
+  "text": "Shoot fires itself at the nearest enemy",
+  "mods": {
+   "autofire": {
+    "add": 1
+   }
+  }
+ },
+ {
+  "id": "twin",
+  "icon": "✌️",
+  "name": "Twin Shot",
+  "text": "+2 side shots",
+  "mods": {
+   "splitShots": {
+    "add": 2
+   }
+  }
+ },
+ {
+  "id": "pierce",
+  "icon": "🏹",
+  "name": "Piercing",
+  "text": "Shots pass through 1 more enemy",
+  "mods": {
+   "pierce": {
+    "add": 1
+   }
+  }
+ },
+ {
+  "id": "shockshot",
+  "icon": "💫",
+  "name": "Shock Shots",
+  "text": "Shots burst where they hit",
+  "mods": {
+   "shotShock": {
+    "add": 1
+   }
+  },
+  "synergy": "Shoot + Shockwave"
+ },
+ {
+  "id": "mine",
+  "icon": "💣",
+  "name": "Mines",
+  "text": "Drop a mine every 15 pips",
+  "mods": {
+   "mineOn": {
+    "add": 1
+   }
+  }
+ },
+ {
+  "id": "refund",
+  "icon": "⚡",
+  "name": "Kill Rush",
+  "text": "Kills cut both cooldowns by 0.6s",
+  "mods": {
+   "killRefund": {
+    "add": 0.6
+   }
+  },
+  "synergy": "Dash + Shoot"
+ },
+ {
+  "id": "pipcharge",
+  "icon": "🔋",
+  "name": "Pip Charge",
+  "text": "Each pip cuts both cooldowns by 0.1s",
+  "mods": {
+   "pipRefund": {
+    "add": 0.1
+   }
+  },
+  "synergy": "Dash + Shoot"
+ },
+ {
+  "id": "longlegs",
+  "icon": "🦵",
+  "name": "Long Legs",
+  "text": "+10% move speed",
+  "mods": {
+   "playerSpeed": {
+    "mul": 1.1
+   }
+  }
+ },
+ {
+  "id": "magnet",
+  "icon": "🧲",
+  "name": "Magnet",
+  "text": "Eat pips from 1 tile away",
+  "mods": {
+   "magnet": {
+    "add": 1
+   }
+  }
+ },
+ {
+  "id": "lucky",
+  "icon": "🍀",
+  "name": "Lucky Pips",
+  "text": "+25% XP from pips",
+  "mods": {
+   "xpMul": {
+    "mul": 1.25
+   }
+  }
+ },
+ {
+  "id": "heart",
+  "icon": "❤️",
+  "name": "Spare Heart",
+  "text": "+1 max heart, healed",
+  "mods": {
+   "maxHp": {
+    "add": 1
+   }
+  }
+ },
+ {
+  "id": "thick",
+  "icon": "🛡️",
+  "name": "Thick Skin",
+  "text": "Longer invulnerability after a hit",
+  "mods": {
+   "invuln": {
+    "add": 0.8
+   }
+  }
+ }
 ]

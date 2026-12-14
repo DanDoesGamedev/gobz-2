@@ -43,10 +43,11 @@ export function reverse(actor) {
   actor.straight = 0;
 }
 
-export function playerChooser(world, input) {
+// The player only moves while a direction is held (or while a dash carries them forward).
+export function playerChooser(world, input, dashing = () => false) {
   return a => {
     if (input.want && canGo(world, a.x, a.y, input.want)) return input.want;
-    if (canGo(world, a.x, a.y, a.dir) && a.moving) return a.dir;
+    if (dashing() && canGo(world, a.x, a.y, a.dir)) return a.dir;
     return null;
   };
 }
