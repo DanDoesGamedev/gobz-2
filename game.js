@@ -1,16 +1,17 @@
 // Entry point. Content lives in data/*.json, logic in js/.
 import { createWorld } from './js/world.js';
 import { DIRS, OPPOSITE } from './js/maze.js';
-import { makeActor, actorPos, advance, reverse, playerChooser } from './js/actors.js';
+import { makeActor, actorPos, advance, reverse, playerChooser, enemyChooser } from './js/actors.js';
 
 const load = f => fetch('data/' + f).then(r => r.json());
-const [tunables, rooms, biomes, perkRows] = await Promise.all([load('tunables.json'), load('rooms.json'), load('biomes.json'), load('perks.json')]);
+const [tunables, rooms, biomes, perkRows, enemyRows] = await Promise.all([load('tunables.json'), load('rooms.json'), load('biomes.json'), load('perks.json'), load('enemies.json')]);
+const enemyById = Object.fromEntries(enemyRows.map(e => [e.id, e]));
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const $ = id => document.getElementById(id);
 
-const game = { screen: 'title', world: null, player: null, input: { want: null }, dashing: false, score: 0, depth: 0, seed: 0, level: 1, xp: 0, pips: 0, rerolls: 0, perks: [], pending: 0, offer: [], cam: { x: 0, y: 0 } };
+const game = { screen: 'title', world: null, player: null, input: { want: null }, dashing: false, score: 0, depth: 0, seed: 0, level: 1, xp: 0, pips: 0, rerolls: 0, perks: [], pending: 0, offer: [], hp: 0, invuln: 0, enemies: [], parts: [], shake: 0, kills: 0, best: Number(localStorage.getItem('gobz:best')) || 0, cam: { x: 0, y: 0 } };
 window.gobz = game; // for tests
 
 function newRun() {
@@ -21,8 +22,45 @@ function newRun() {
   game.player.moving = false;
   game.input.want = null;
   Object.assign(game, { score: 0, depth: 0, dashing: false, level: 1, xp: 0, pips: 0, rerolls: tunables.rerolls, perks: [], pending: 0, offer: [] });
+  Object.assign(game, { hp: tunables.maxHp, invuln: 0, enemies: [], parts: [], shake: 0, kills: 0 });
+  game.world.onLoad = spawnEnemies;
+  game.world.onUnload = c => { game.enemies = game.enemies.filter(e => e.chunk !== c.cx + ',' + c.cy); };
   game.world.around(3, 3, tunables.loadRadius, tunables.keepRadius);
   game.cam = { x: 3, y: 3 };
+}
+
+function spawnEnemies(c) {
+  if (!c.ring) return;
+  const rnd = game.world.rng(c.cx, c.cy, 55);
+  const pool = c.biome.enemies;
+  let n = 0;
+  for (let i = 0; i < tunables.enemyMaxPerChunk; i++) if (rnd() < tunables.enemyBase + tunables.enemyPerRing * (c.ring - 1) - i * 0.25) n++;
+  for (let i = 0; i < n; i++) {
+    const t = c.floor[Math.floor(rnd() * c.floor.length)];
+    const row = enemyById[pool[Math.floor(rnd() * pool.length)]];
+    const e = makeActor(t, ['up', 'down', 'left', 'right'][Math.floor(rnd() * 4)]);
+    e.row = row;
+    e.chunk = c.cx + ',' + c.cy;
+    e.speed = row.speed * Math.min(tunables.enemyRingSpeedMax, 1 + tunables.enemyRingSpeed * c.ring);
+    e.choose = enemyChooser(game.world, row, () => ({ x: game.player.x, y: game.player.y, dir: game.player.dir }));
+    game.enemies.push(e);
+  }
+}
+
+function burst(x, y, color, n) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * 6.28, v = 2 + Math.random() * 4;
+    game.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.5, color });
+  }
+}
+
+function gameOver() {
+  game.screen = 'over';
+  if (game.score > game.best) { game.best = game.score; localStorage.setItem('gobz:best', game.best); }
+  $('finalScore').textContent = game.score;
+  $('bestScore').textContent = game.best;
+  $('runInfo').textContent = `Depth ${game.depth} · Level ${game.level} · ${game.kills} kills · seed ${game.seed}`;
+  $('over').hidden = false;
 }
 
 function play() {
@@ -74,6 +112,7 @@ function openPerks() {
 }
 function pickPerk(p) {
   game.perks.push(p);
+  if (p.mods.maxHp) game.hp += p.mods.maxHp.add || 0;
   game.pending--;
   $('perkPick').hidden = true;
   if (game.pending > 0) return openPerks();
@@ -85,13 +124,14 @@ $('btnReroll').addEventListener('click', () => { if (game.rerolls > 0) { game.re
 let hudKey = '';
 function hud() {
   const b0 = game.world && game.world.biomeAtTile(game.player.x, game.player.y);
-  const key = [game.level, Math.round(game.xp * 10), game.score, game.depth, game.perks.length, b0 && b0.id].join('|');
+  const key = [game.level, Math.round(game.xp * 10), game.score, game.depth, game.perks.length, b0 && b0.id, game.hp].join('|');
   if (key === hudKey) return;
   hudKey = key;
   $('level').textContent = game.level;
   $('xpFill').style.width = Math.min(100, (game.xp / xpNeeded(game.level)) * 100) + '%';
   $('perkIcons').textContent = game.perks.map(p => p.icon).join('');
   $('score').textContent = game.score;
+  $('hp').textContent = '♥'.repeat(game.hp) + '♡'.repeat(Math.max(0, stat('maxHp') - game.hp));
   $('depth').textContent = game.depth;
   const b = game.world && game.world.biomeAtTile(game.player.x, game.player.y);
   $('biome').textContent = b ? b.name : '';
@@ -144,6 +184,28 @@ function update(dt) {
   }
   hud();
   if (game.pending > 0) { openPerks(); return; }
+  // enemies near the player act; far ones wait
+  game.invuln = Math.max(0, game.invuln - dt);
+  for (const e of game.enemies) {
+    if (Math.hypot(e.x - player.x, e.y - player.y) > tunables.activeTiles) continue;
+    advance(e, e.speed * dt, e.choose);
+  }
+  for (let i = game.enemies.length - 1; i >= 0; i--) {
+    const e = game.enemies[i], ep = actorPos(e);
+    if (Math.hypot(ep.x - pp.x, ep.y - pp.y) >= tunables.hitRadius) continue;
+    game.enemies.splice(i, 1);
+    burst(ep.x, ep.y, e.row.color, 14);
+    game.kills++;
+    if (game.dashing) { game.score += tunables.killScore; game.xp += tunables.killXp; }
+    else if (game.invuln <= 0) {
+      game.hp--; game.invuln = stat('invuln'); game.shake = 0.25;
+      if (game.hp <= 0) { hud(); return gameOver(); }
+    }
+    hud();
+  }
+  for (const q of game.parts) { q.x += q.vx * dt; q.y += q.vy * dt; q.life -= dt; }
+  game.parts = game.parts.filter(q => q.life > 0);
+  game.shake = Math.max(0, game.shake - dt);
   const lead = player.moving ? tunables.camLead * (game.dashing ? 1.5 : 1) : 0;
   const k = 1 - Math.exp(-tunables.camSmooth * dt);
   game.cam.x += (pp.x + d[0] * lead - game.cam.x) * k;
@@ -165,7 +227,8 @@ function draw() {
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   const { world, cam } = game;
   if (!world) return;
-  const ox = canvas.width / 2 - (cam.x + 0.5) * cell, oy = canvas.height / 2 - (cam.y + 0.5) * cell;
+  const sh = game.shake > 0 ? game.shake * cell * 0.5 : 0;
+  const ox = canvas.width / 2 - (cam.x + 0.5) * cell + (Math.random() - 0.5) * sh, oy = canvas.height / 2 - (cam.y + 0.5) * cell + (Math.random() - 0.5) * sh;
   const x0 = Math.floor(-ox / cell), x1 = Math.ceil((canvas.width - ox) / cell);
   const y0 = Math.floor(-oy / cell), y1 = Math.ceil((canvas.height - oy) / cell);
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
@@ -183,16 +246,27 @@ function draw() {
       }
     }
   }
+  for (const e of game.enemies) {
+    const ep = actorPos(e), ex = ox + (ep.x + 0.5) * cell, ey = oy + (ep.y + 0.5) * cell;
+    if (ex < -cell || ey < -cell || ex > canvas.width + cell || ey > canvas.height + cell) continue;
+    const ed = DIRS[e.dir], idle = e.row.behaviour === 'lurk' && !e.moving;
+    ctx.globalAlpha = idle ? 0.55 : 1; ctx.fillStyle = e.row.color;
+    ctx.beginPath(); ctx.arc(ex, ey, cell * 0.38, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+    ctx.fillStyle = '#070b18';
+    for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(ex + ed[0] * cell * 0.12 + s * cell * 0.13 * Math.abs(ed[1]), ey + ed[1] * cell * 0.12 + s * cell * 0.13 * Math.abs(ed[0]) - cell * 0.04, cell * 0.07, 0, 7); ctx.fill(); }
+  }
+  for (const q of game.parts) { ctx.globalAlpha = Math.max(0, q.life * 2); ctx.fillStyle = q.color; ctx.fillRect(ox + (q.x + 0.5) * cell - 2, oy + (q.y + 0.5) * cell - 2, 4, 4); }
   const pp = actorPos(game.player), cx = ox + (pp.x + 0.5) * cell, cy = oy + (pp.y + 0.5) * cell, d = DIRS[game.player.dir];
   if (game.dashing) for (let i = 1; i <= 3; i++) {
     ctx.globalAlpha = 0.3 / i; ctx.fillStyle = tunables.dashColor;
     ctx.beginPath(); ctx.arc(cx - d[0] * i * cell * 0.45, cy - d[1] * i * cell * 0.45, cell * 0.4, 0, 7); ctx.fill();
   }
-  ctx.globalAlpha = 1;
+  ctx.globalAlpha = game.invuln > 0 && Math.floor(game.invuln * 12) % 2 ? 0.35 : 1;
   ctx.fillStyle = game.dashing ? tunables.dashColor : tunables.player;
   ctx.beginPath(); ctx.arc(cx, cy, cell * 0.4, 0, 7); ctx.fill();
   ctx.fillStyle = '#070b18';
   ctx.beginPath(); ctx.arc(cx + d[0] * cell * 0.17, cy + d[1] * cell * 0.17 - cell * 0.05, cell * 0.08, 0, 7); ctx.fill();
+  ctx.globalAlpha = 1;
 }
 
 newRun(); // show the world behind the title

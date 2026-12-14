@@ -1,6 +1,52 @@
 [
-  { "id": "caves", "name": "Mossy Caves", "floor": "#0a1a12", "wall": "#14532d", "edge": "#4ade80", "pip": "#bef264" },
-  { "id": "crypt", "name": "Crypt",       "floor": "#14101f", "wall": "#4c1d95", "edge": "#c4b5fd", "pip": "#e9d5ff" },
-  { "id": "magma", "name": "Magma Halls", "floor": "#1f0d08", "wall": "#9a3412", "edge": "#fb923c", "pip": "#fde047" },
-  { "id": "frost", "name": "Frost Warrens","floor": "#08161f", "wall": "#0e7490", "edge": "#67e8f9", "pip": "#f0f9ff" }
+  {
+    "id": "caves",
+    "name": "Mossy Caves",
+    "floor": "#0a1a12",
+    "wall": "#14532d",
+    "edge": "#4ade80",
+    "pip": "#bef264",
+    "enemies": [
+      "slime",
+      "bat"
+    ]
+  },
+  {
+    "id": "crypt",
+    "name": "Crypt",
+    "floor": "#14101f",
+    "wall": "#4c1d95",
+    "edge": "#c4b5fd",
+    "pip": "#e9d5ff",
+    "enemies": [
+      "skull",
+      "wraith"
+    ]
+  },
+  {
+    "id": "magma",
+    "name": "Magma Halls",
+    "floor": "#1f0d08",
+    "wall": "#9a3412",
+    "edge": "#fb923c",
+    "pip": "#fde047",
+    "enemies": [
+      "imp",
+      "lurker",
+      "bat"
+    ]
+  },
+  {
+    "id": "frost",
+    "name": "Frost Warrens",
+    "floor": "#08161f",
+    "wall": "#0e7490",
+    "edge": "#67e8f9",
+    "pip": "#f0f9ff",
+    "enemies": [
+      "golem",
+      "wraith",
+      "skull"
+    ]
+  }
 ]

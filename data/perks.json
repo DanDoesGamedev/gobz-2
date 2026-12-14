@@ -1,7 +1,79 @@
 [
-  { "id": "hotstart",   "icon": "🔥", "name": "Hot Start",   "text": "Dash starts 1 tile sooner",     "mods": { "dashAfter":   { "add": -1 } } },
-  { "id": "longlegs",   "icon": "🦵", "name": "Long Legs",   "text": "+10% move speed",               "mods": { "playerSpeed": { "mul": 1.1 } } },
-  { "id": "afterburn",  "icon": "🚀", "name": "Afterburner", "text": "Dash is +0.25 faster",          "mods": { "dashMult":    { "add": 0.25 } } },
-  { "id": "magnet",     "icon": "🧲", "name": "Magnet",      "text": "Eat pips from 1 tile away",     "mods": { "magnet":      { "add": 1 } } },
-  { "id": "lucky",      "icon": "🍀", "name": "Lucky Pips",  "text": "+25% XP from pips",             "mods": { "xpMul":       { "mul": 1.25 } } }
+  {
+    "id": "hotstart",
+    "icon": "🔥",
+    "name": "Hot Start",
+    "text": "Dash starts 1 tile sooner",
+    "mods": {
+      "dashAfter": {
+        "add": -1
+      }
+    }
+  },
+  {
+    "id": "longlegs",
+    "icon": "🦵",
+    "name": "Long Legs",
+    "text": "+10% move speed",
+    "mods": {
+      "playerSpeed": {
+        "mul": 1.1
+      }
+    }
+  },
+  {
+    "id": "afterburn",
+    "icon": "🚀",
+    "name": "Afterburner",
+    "text": "Dash is +0.25 faster",
+    "mods": {
+      "dashMult": {
+        "add": 0.25
+      }
+    }
+  },
+  {
+    "id": "magnet",
+    "icon": "🧲",
+    "name": "Magnet",
+    "text": "Eat pips from 1 tile away",
+    "mods": {
+      "magnet": {
+        "add": 1
+      }
+    }
+  },
+  {
+    "id": "lucky",
+    "icon": "🍀",
+    "name": "Lucky Pips",
+    "text": "+25% XP from pips",
+    "mods": {
+      "xpMul": {
+        "mul": 1.25
+      }
+    }
+  },
+  {
+    "id": "heart",
+    "icon": "❤️",
+    "name": "Spare Heart",
+    "text": "+1 max heart, healed",
+    "mods": {
+      "maxHp": {
+        "add": 1
+      }
+    }
+  },
+  {
+    "id": "thick",
+    "icon": "🛡️",
+    "name": "Thick Skin",
+    "text": "Longer invulnerability after a hit",
+    "mods": {
+      "invuln": {
+        "add": 0.8
+      }
+    }
+  }
 ]
