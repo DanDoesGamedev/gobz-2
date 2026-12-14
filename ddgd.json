@@ -1,15 +1,44 @@
 {
   "title": "Gobz",
   "tag": "Pac-Man roguelike · browser",
-  "detail": "Run three tiles straight to dash, outrun three ghosts, and pick a perk after every maze.",
+  "detail": "Endless procedural maze through four biomes. Chain dashes, kill monsters, level up on pips.",
   "status": "live",
-  "version": "1.0",
+  "version": "1.1",
   "order": 100,
   "shots": {
-    "steps": [ { "click": "#btnPlay" }, { "wait": 300 }, { "down": "KeyD" }, { "wait": 1200 } ],
+    "steps": [
+      {
+        "click": "#btnPlay"
+      },
+      {
+        "wait": 300
+      },
+      {
+        "down": "KeyD"
+      },
+      {
+        "wait": 1500
+      }
+    ],
     "count": 3,
-    "every": 1200,
-    "between": [ { "up": "KeyD" }, { "down": "KeyW" }, { "wait": 200 }, { "up": "KeyW" }, { "down": "KeyD" } ],
+    "every": 1500,
+    "between": [
+      {
+        "up": "KeyD"
+      },
+      {
+        "down": "KeyW"
+      },
+      {
+        "wait": 400
+      },
+      {
+        "up": "KeyW"
+      },
+      {
+        "down": "KeyD"
+      }
+    ],
     "clip": "canvas"
   }
 }
