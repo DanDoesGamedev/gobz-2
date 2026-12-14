@@ -281,7 +281,7 @@ function openPerks() {
 }
 function pickPerk(p) {
   audio.sfx('pick');
-  game.perks.push(p);
+  game.perks.push(p); discover('perk:' + p.id, p.name);
   if (p.mods.maxHp) game.hp += p.mods.maxHp.add || 0;
   game.pending--;
   $('perkPick').hidden = true;
@@ -602,29 +602,35 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // --- library ---------------------------------------------------------------------
+function card(isKnown, portrait, title, sub, text) {
+  const c = document.createElement('div'); c.className = 'card' + (isKnown ? '' : ' locked');
+  const cv = document.createElement('canvas'); cv.width = cv.height = 96;
+  const x = cv.getContext('2d');
+  if (isKnown) portrait(x); else { x.fillStyle = '#1f2937'; x.beginPath(); x.arc(48, 48, 32, 0, 7); x.fill(); x.fillStyle = '#6b7280'; x.font = '32px system-ui'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('?', 48, 50); }
+  c.append(cv);
+  const t = document.createElement('div');
+  t.innerHTML = isKnown ? `<b>${title}</b><small>${sub}</small><p>${text}</p>` : '<b>???</b><small>Not seen yet</small>';
+  c.append(t);
+  return c;
+}
+const glyph = (ch, col = '#e6ecff') => x => { x.fillStyle = col + '22'; x.beginPath(); x.arc(48, 48, 36, 0, 7); x.fill(); x.font = '44px system-ui'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = col; x.fillText(ch, 48, 52); };
+const known = k => enemyById[k] || k.startsWith('body:') || k.startsWith('mut:') || k.startsWith('perk:');
+const libTotal = () => enemyRows.length + bodyRows.length + mutRows.length + perkRows.length;
 function openLibrary() {
-  const list = $('libList');
-  list.replaceChildren(...enemyRows.map(e => {
-    const known = seen.has(e.id), li = document.createElement('li');
-    const where = biomes.filter(b => b.enemies.includes(e.id)).map(b => b.name).join(', ');
-    li.innerHTML = known
-      ? `<i style="background:${e.color}"></i><div><b>${e.name}</b> <small>HP ${e.hp} · speed ${e.speed} · ${where}</small><br>${e.desc}</div>`
-      : '<i style="background:#374151"></i><div><b>???</b><br><small>Not seen yet</small></div>';
-    return li;
-  }));
-  const bl = document.createElement('li'); bl.innerHTML = '<div><b>Bodies</b> <small>abilities that can appear on any enemy</small></div>'; list.append(bl);
-  list.append(...bodyRows.map(b => {
-    const known = seen.has('body:' + b.id), li = document.createElement('li');
-    li.innerHTML = known ? `<i style="background:#f8fafc"></i><div><b>${b.name}</b><br>${b.desc}</div>` : '<i style="background:#374151"></i><div><b>???</b><br><small>Not seen yet</small></div>';
-    return li;
-  }));
-  const ml = document.createElement('li'); ml.innerHTML = '<div><b>Mutators</b> <small>random changes to a biome</small></div>'; list.append(ml);
-  list.append(...mutRows.map(m => {
-    const known = seen.has('mut:' + m.id), li = document.createElement('li');
-    li.innerHTML = known ? `<i style="background:#c084fc"></i><div><b>${m.name}</b><br>${m.text}</div>` : '<i style="background:#374151"></i><div><b>???</b><br><small>Not seen yet</small></div>';
-    return li;
-  }));
-  $('libCount').textContent = `${enemyRows.filter(e => seen.has(e.id)).length}/${enemyRows.length}`;
+  const list = $('libList'), head = t => { const h = document.createElement('h2'); h.textContent = t; return h; };
+  const grid = (...items) => { const g = document.createElement('div'); g.className = 'cards'; g.append(...items); return g; };
+  const R = [1, 0];
+  list.replaceChildren(
+    head('Enemies'),
+    grid(...enemyRows.map(e => card(seen.has(e.id), x => { drawEnemy(x, e.id, 48, 50, 30, R, 1, e.color, {}); },
+      e.name, `HP ${e.hp} · speed ${e.speed} · ${e.behaviour}`, `${e.desc} <i>Lives in: ${biomes.filter(b => b.enemies.includes(e.id)).map(b => b.name).join(', ')}</i>`))),
+    head('Bodies'),
+    grid(...bodyRows.map(b => card(seen.has('body:' + b.id), x => { drawEnemy(x, 'slime', 48, 50, 24, R, 1, '#4ade80', {}); drawBodyFx(x, b.id, 48, 50, 24, R, 1, { straight: 5 }); }, b.name, 'Ability on any enemy', b.desc))),
+    head('Mutators'),
+    grid(...mutRows.map(m => card(seen.has('mut:' + m.id), glyph(m.icon || '✦', '#c084fc'), m.name, 'Random biome change', m.text))),
+    head('Perks'),
+    grid(...perkRows.map(p => card(seen.has('perk:' + p.id), glyph(p.icon), p.name, p.synergy ? 'Synergy: ' + p.synergy : 'Upgrade', p.text))));
+  $('libCount').textContent = `${[...seen].filter(known).length}/${libTotal()}`;
   $('library').hidden = false;
 }
 for (const id of ['btnLib', 'btnLib2']) $(id).addEventListener('click', openLibrary);
@@ -646,7 +652,7 @@ function renderChars() {
 renderChars();
 
 function renderMeta() {
-  const lib = seen.size, total = enemyRows.length + bodyRows.length + mutRows.length;
+  const lib = [...seen].filter(known).length, total = libTotal();
   $('metaLine').textContent = `Best depth ${meta.bestDepth} · ${meta.totalKills} kills · ${meta.runs} runs · Library ${Math.min(lib, total)}/${total}`;
 }
 renderMeta();
