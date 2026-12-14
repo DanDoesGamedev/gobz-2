@@ -1,43 +1,46 @@
 # Gobz — Design
 
-> **One line:** a Pac-Man roguelike where running three tiles straight triggers a dash, and each cleared maze offers a perk.
+> **One line:** an endless, procedurally generated Pac-Man roguelike: eat pips to level up, dash (3 straight tiles) to outrun and smash enemies, pick perks, go deeper through biomes.
 
 | Status | Size | Players | Stack | Based on |
 |---|---|---|---|---|
-| live 1.0 | weekend | solo | Vanilla JS + canvas | Pac-Man; old `gobz`, `gobz_2024`, Gobz OGAM |
+| live 1.1 | weekend + rebuild | solo | Vanilla JS + canvas + WebAudio | Pac-Man; old `gobz`, `gobz_2024`, Gobz OGAM; Drive "Gobz (Puckmazer) Design Document" |
 
 **Kill if:** the dash isn't satisfying with no perks.
 
 ## 1. Core loop
-Eat every pip → clear maze → pick a perk → next maze (ghosts faster) → until out of lives.
+Move through the endless maze → eat pips (XP) → level up → pick 1 of 3 perks (reroll available) → go deeper (new biome, harder enemies) → die → score, best, seed.
 
-- **Hook:** 3 straight tiles = dash (speed ×1.6). Any turn, stop or reverse resets it. Dashing is how you outrun a chaser; turning at a junction costs it.
-- **Fail state:** lose all lives to ghost contact.
-- **Win state:** none; score chase (best score saved).
+- **Hook:** 3 straight tiles = dash (speed ×1.7). Any turn, stop or reverse resets it. Dashing through an enemy destroys it for free.
+- **Fail state:** lose all hearts. **No win state yet** (endless): see question #16.
 
-## 2. Rules
-- Grid maze, tile-to-tile movement, turns buffered until the next junction; reversing is instant.
-- Ghosts never reverse unless at a dead end. Behaviours: **chase** (target player tile), **ambush** (target N tiles ahead of player), **wander** (random at junctions).
+## 2. World
+- Chunks of 7×7 tiles; each is a 5×5 room template (`data/rooms.json`, rotated/mirrored) inside a wall ring with a door in the middle of each edge.
+- Every chunk is connected to the origin chunk by a spanning rule (each chunk always opens toward the origin); other edges open by `loopChance`.
+- Biome = `ring / biomeSpan` (ring = Chebyshev chunk distance from the start): Mossy Caves → Crypt → Magma Halls → Frost Warrens, repeating.
+- Deterministic from `?seed=`. Chunks load around the player and unload beyond `keepRadius`.
+- `node scripts/test-world.mjs` checks every floor tile is reachable for several seeds.
 
 ## 3. Content as data
 | File | One row is | Key fields |
 |---|---|---|
-| `data/levels.json` | a maze | `id`, `rows` (`#` wall, `.` pip, `P` start, `G` ghost start) |
-| `data/ghosts.json` | a ghost | `behaviour`, `color`, `speedMult`, `ahead` |
-| `data/perks.json` | a perk | `id`, `name`, `text`, `mods` |
+| `data/rooms.json` | a room template | `rows` (5×5, `#` wall), `weight` |
+| `data/biomes.json` | a biome | colours, `enemies` (ids), `music` (bpm, root, scale, wave, prog) |
+| `data/enemies.json` | an enemy | `behaviour` (wander/chase/ambush/lurk), `speed`, `sight`, `ahead`, `color` |
+| `data/perks.json` | a perk | `mods` (stat → add/mul): playerSpeed, dashAfter, dashMult, magnet, xpMul, maxHp, invuln |
+| `data/tunables.json` | feel constants | speeds, XP curve, hearts, spawn density, camera |
 
-Tunables (`data/tunables.json`): `playerSpeed` 6.5 tiles/s, `dashAfter` 3, `dashMult` 1.6, `ghostSpeed` 5.6, `swipePx` 24.
+## 4. Rules
+- Pip = 10 score and 1 XP. Level n needs `10 + 6(n-1)` XP. Rerolls: 3, +1 per 100 pips.
+- Enemy contact: destroyed; costs a heart unless dashing or invulnerable (1.2s after a hit). Provisional (see #17).
+- Enemies spawn when their chunk generates; count and speed rise with ring.
 
-## 4. Screens
-Title → Play → (Perk pick) → Game over → Title.
+## 5. Screens
+Title → Play ⇄ Perk pick → Game over → Play.
 
-## 5. MVP
-See epic #1: #2 maze/ghosts/dash, #3 score/lives, #4 perks, #5 hub card.
-
-## 6. Prior art (reviewed)
-- `gobz` (Godot 3): `MINIMUM_DASH_DISTANCE = 3`, walk 500 / run 800 (×1.6), pips. **Kept** the rule and ratio.
-- `gobz_2024` / Gobz OGAM (Godot 4): collect-all goal, drifting collectables, time boosts, procedural rooms. **Dropped** world generation.
+## 6. Prior art and sources
+- `gobz` (Godot 3): the dash rule, pips. `gobz_2024` (Godot 4): 7×7 room chunks with biomes, drifting collectables. Gobz OGAM (itch).
+- Drive design doc (2022, notes 2024): pickups, enemy body types, mutators, characters, meta-progression: parked as questions, see #20.
 
 ## 7. Open questions
-- [ ] Is one maze enough variety? → playtest
-- [ ] Power-pellet style ghost-eating? → after MVP, as a perk
+Tracked as issues labelled `question`: #16 end condition, #17 contact rules, #18 dash rule, #19 enemy spawning and tick movement, #20 which doc systems next.
