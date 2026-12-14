@@ -59,8 +59,9 @@ export const BEHAVIOURS = {
   lurk: (g, row, p) => (p.dist <= row.sight ? { x: p.x, y: p.y } : 'idle'),
 };
 
-export function enemyChooser(world, row, getPlayer) {
+export function enemyChooser(world, rowOrFn, getPlayer) {
   return g => {
+    const row = typeof rowOrFn === 'function' ? rowOrFn() : rowOrFn;
     const pl = getPlayer();
     const p = { ...pl, dist: Math.hypot(pl.x - g.x, pl.y - g.y) };
     const flee = pl.power > 0 && p.dist <= 12; // powered-up player: enemies panic

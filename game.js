@@ -5,7 +5,7 @@ import { createAudio } from './js/audio.js';
 import { makeActor, actorPos, advance, reverse, playerChooser, enemyChooser } from './js/actors.js';
 
 const load = f => fetch('data/' + f).then(r => r.json());
-const [tunables, rooms, biomes, perkRows, enemyRows, charRows] = await Promise.all([load('tunables.json'), load('rooms.json'), load('biomes.json'), load('perks.json'), load('enemies.json'), load('characters.json')]);
+const [tunables, rooms, biomes, perkRows, enemyRows, charRows, mutRows] = await Promise.all([load('tunables.json'), load('rooms.json'), load('biomes.json'), load('perks.json'), load('enemies.json'), load('characters.json'), load('mutators.json')]);
 const perkById = Object.fromEntries(perkRows.map(p => [p.id, p]));
 const bodyRows = await load('bodies.json');
 const bodyById = Object.fromEntries(bodyRows.map(b => [b.id, b]));
@@ -37,7 +37,7 @@ const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const $ = id => document.getElementById(id);
 
-const game = { screen: 'title', world: null, player: null, input: { want: null }, dashing: false, score: 0, depth: 0, seed: 0, level: 1, xp: 0, pips: 0, rerolls: 0, perks: [], pending: 0, offer: [], hp: 0, invuln: 0, pickups: [], power: 0, ammo: 0, shots: [], mines: [], rings: [], shotCd: 0, enemies: [], parts: [], shake: 0, kills: 0, best: Number(localStorage.getItem('gobz:best')) || 0, cam: { x: 0, y: 0 } };
+const game = { screen: 'title', world: null, player: null, input: { want: null }, dashing: false, score: 0, depth: 0, seed: 0, level: 1, xp: 0, pips: 0, rerolls: 0, perks: [], pending: 0, offer: [], hp: 0, invuln: 0, mutator: null, pickups: [], power: 0, ammo: 0, shots: [], mines: [], rings: [], shotCd: 0, enemies: [], parts: [], shake: 0, kills: 0, best: Number(localStorage.getItem('gobz:best')) || 0, cam: { x: 0, y: 0 } };
 window.gobz = game; // for tests
 
 function newRun() {
@@ -49,11 +49,22 @@ function newRun() {
   game.input.want = null;
   const ch = character();
   Object.assign(game, { char: ch, score: 0, depth: 0, dashing: false, level: 1, xp: 0, pips: 0, rerolls: tunables.rerolls, perks: ch.start.map(id => perkById[id]), pending: 0, offer: [] });
-  Object.assign(game, { hp: stat('maxHp'), invuln: 0, pickups: [], power: 0, ammo: 0, shots: [], mines: [], rings: [], shotCd: 0, enemies: [], parts: [], shake: 0, kills: 0 });
+  Object.assign(game, { hp: stat('maxHp'), mutator: null, invuln: 0, pickups: [], power: 0, ammo: 0, shots: [], mines: [], rings: [], shotCd: 0, enemies: [], parts: [], shake: 0, kills: 0 });
   game.world.onLoad = spawnEnemies;
   game.world.onUnload = c => { game.enemies = game.enemies.filter(e => e.chunk !== c.cx + ',' + c.cy); };
   game.world.around(3, 3, tunables.loadRadius, tunables.keepRadius);
   game.cam = { x: 3, y: 3 };
+}
+
+function rollMutator() {
+  game.mutator = null;
+  if (Math.random() < tunables.mutatorChance) {
+    game.mutator = mutRows[Math.floor(Math.random() * mutRows.length)];
+    discover('mut:' + game.mutator.id, game.mutator.name + ' mutator');
+    toast(`Mutator: ${game.mutator.name}. ${game.mutator.text}`); audio.sfx('levelup');
+  }
+  hudKey = '';
+  hud();
 }
 
 function spawnEnemies(c) {
@@ -73,7 +84,7 @@ function spawnEnemies(c) {
     e.hitCd = 0;
     e.chunk = c.cx + ',' + c.cy;
     e.speed = row.speed * Math.min(tunables.enemyRingSpeedMax, 1 + tunables.enemyRingSpeed * c.ring) * (e.body?.speedMul || 1);
-    e.choose = enemyChooser(game.world, row, () => ({ x: game.player.x, y: game.player.y, dir: game.player.dir, power: game.power }));
+    e.choose = enemyChooser(game.world, () => (game.mutator?.behaviour ? { ...row, behaviour: game.mutator.behaviour, sight: game.mutator.sight ?? row.sight } : row), () => ({ x: game.player.x, y: game.player.y, dir: game.player.dir, power: game.power }));
     game.enemies.push(e);
   }
 }
@@ -184,7 +195,7 @@ function stat(name) {
   return name === 'dashAfter' ? Math.max(1, v) : v;
 }
 const weaponLevel = w => game.perks.filter(p => p.weapon === w).length;
-const xpNeeded = level => tunables.xpBase + tunables.xpGrowth * (level - 1);
+const xpNeeded = level => (tunables.xpBase + tunables.xpGrowth * (level - 1)) * (game.mutator?.xpNeedMul || 1);
 
 function gainPip() {
   game.score += tunables.pipScore;
@@ -235,7 +246,7 @@ $('btnReroll').addEventListener('click', () => { if (game.rerolls > 0) { game.re
 let hudKey = '';
 function hud() {
   const b0 = game.world && game.world.biomeAtTile(game.player.x, game.player.y);
-  const key = [game.level, Math.round(game.xp * 10), game.score, game.depth, game.perks.length, b0 && b0.id, game.hp, game.ammo].join('|');
+  const key = [game.level, Math.round(game.xp * 10), game.score, game.depth, game.perks.length, b0 && b0.id, game.hp, game.ammo, game.mutator && game.mutator.id].join('|');
   if (key === hudKey) return;
   hudKey = key;
   $('level').textContent = game.level;
@@ -245,7 +256,7 @@ function hud() {
   $('hp').textContent = '♥'.repeat(game.hp) + '♡'.repeat(Math.max(0, stat('maxHp') - game.hp));
   $('depth').textContent = game.depth;
   const b = game.world && game.world.biomeAtTile(game.player.x, game.player.y);
-  $('biome').textContent = b ? b.name : '';
+  $('biome').textContent = b ? b.name + (game.mutator ? ' · ' + game.mutator.name : '') : '';
 }
 
 // --- input: keyboard + touch swipe -------------------------------------------------
@@ -281,11 +292,11 @@ function update(dt) {
   game.dashing = player.straight >= stat('dashAfter');
   if (game.dashing && !wasDashing) audio.sfx('dash');
   if (wasDashing && !game.dashing && weaponLevel('shockwave')) { const q = actorPos(player); ring(q.x, q.y, tunables.shockRadius); audio.sfx('hit'); for (const e of [...game.enemies]) if (Math.hypot(e.x - q.x, e.y - q.y) <= tunables.shockRadius) damageEnemy(e, weaponLevel('shockwave')); }
-  const speed = stat('playerSpeed') * (game.dashing ? stat('dashMult') : 1);
+  const speed = stat('playerSpeed') * (game.dashing ? stat('dashMult') : 1) * (game.mutator?.speedMul || 1);
   advance(player, speed * dt, playerChooser(world, game.input), p => {
     if (world.takePip(p.x, p.y)) gainPip();
     const ring = world.ringAtTile(p.x, p.y);
-    if (ring > game.depth) { game.depth = ring; game.score += tunables.depthBonus; }
+    if (ring > game.depth) { game.depth = ring; game.score += tunables.depthBonus; if (ring % tunables.biomeSpan === 0) rollMutator(); }
     world.around(p.x, p.y, tunables.loadRadius, tunables.keepRadius);
     audio.setMusic(world.biomeAtTile(p.x, p.y).music);
     hud();
@@ -314,7 +325,7 @@ function update(dt) {
         else e.blinkT = 0.3;
       }
     }
-    advance(e, sp * dt, e.choose);
+    advance(e, sp * (game.mutator?.speedMul || 1) * dt, e.choose);
   }
   game.power = Math.max(0, game.power - dt);
   for (let i = game.pickups.length - 1; i >= 0; i--) {
@@ -436,6 +447,11 @@ function draw() {
   ctx.fillStyle = '#070b18';
   ctx.beginPath(); ctx.arc(cx + d[0] * cell * 0.17, cy + d[1] * cell * 0.17 - cell * 0.05, cell * 0.08, 0, 7); ctx.fill();
   ctx.globalAlpha = 1;
+  if (game.mutator?.dark) {
+    const rad = cell * game.mutator.dark, gr = ctx.createRadialGradient(cx, cy, rad * 0.35, cx, cy, rad);
+    gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,0.96)');
+    ctx.fillStyle = gr; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
 }
 
 const mute = $('btnMute');
@@ -469,6 +485,12 @@ function openLibrary() {
   list.append(...bodyRows.map(b => {
     const known = seen.has('body:' + b.id), li = document.createElement('li');
     li.innerHTML = known ? `<i style="background:#f8fafc"></i><div><b>${b.name}</b><br>${b.desc}</div>` : '<i style="background:#374151"></i><div><b>???</b><br><small>Not seen yet</small></div>';
+    return li;
+  }));
+  const ml = document.createElement('li'); ml.innerHTML = '<div><b>Mutators</b> <small>random changes to a biome</small></div>'; list.append(ml);
+  list.append(...mutRows.map(m => {
+    const known = seen.has('mut:' + m.id), li = document.createElement('li');
+    li.innerHTML = known ? `<i style="background:#c084fc"></i><div><b>${m.name}</b><br>${m.text}</div>` : '<i style="background:#374151"></i><div><b>???</b><br><small>Not seen yet</small></div>';
     return li;
   }));
   $('libCount').textContent = `${enemyRows.filter(e => seen.has(e.id)).length}/${enemyRows.length}`;
