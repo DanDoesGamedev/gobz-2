@@ -3,18 +3,51 @@ import { parseMaze, DIRS } from './js/maze.js';
 import { makeActor, actorPos, advance, reverse, playerChooser, ghostChooser } from './js/actors.js';
 
 const load = f => fetch('data/' + f).then(r => r.json());
-const [tunables, levels, ghostRows] = await Promise.all([load('tunables.json'), load('levels.json'), load('ghosts.json')]);
+const [tunables, levels, ghostRows, perkRows] = await Promise.all([load('tunables.json'), load('levels.json'), load('ghosts.json'), load('perks.json')]);
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const $ = id => document.getElementById(id);
 
-const game = { screen: 'title', maze: null, player: null, ghosts: [], input: { want: null }, dashing: false, pause: 0, score: 0, lives: 0, mazeNum: 1, best: Number(localStorage.getItem('gobz:best')) || 0 };
+const game = { screen: 'title', maze: null, player: null, ghosts: [], input: { want: null }, dashing: false, pause: 0, score: 0, lives: 0, perks: [], mazeNum: 1, best: Number(localStorage.getItem('gobz:best')) || 0 };
 window.gobz = game; // for tests
 
 function startMaze() {
   game.maze = parseMaze(levels[0]);
   resetPositions();
+}
+
+// A stat is its tunable with every active perk's add/mul applied (add first, then mul).
+function stat(name) {
+  let v = tunables[name];
+  for (const p of game.perks) v += p.mods[name]?.add || 0;
+  for (const p of game.perks) v *= p.mods[name]?.mul ?? 1;
+  return name === 'dashAfter' ? Math.max(1, v) : v;
+}
+
+function offerPerks() {
+  const pool = [...perkRows].sort(() => Math.random() - 0.5).slice(0, 3);
+  const box = $('perkChoices');
+  box.replaceChildren(...pool.map(p => {
+    const b = document.createElement('button');
+    b.className = 'perk';
+    b.dataset.perk = p.id;
+    b.innerHTML = `<b>${p.icon} ${p.name}</b><br><small>${p.text}</small>`;
+    b.addEventListener('click', () => pickPerk(p));
+    return b;
+  }));
+  game.screen = 'perk';
+  $('perkPick').hidden = false;
+}
+
+function pickPerk(p) {
+  game.perks.push(p);
+  if (p.mods.lives) game.lives += p.mods.lives.add || 0;
+  $('perkPick').hidden = true;
+  game.mazeNum++;
+  startMaze();
+  game.screen = 'play';
+  hud();
 }
 
 function resetPositions() {
@@ -33,7 +66,7 @@ function resetPositions() {
 }
 
 function play() {
-  game.score = 0; game.lives = tunables.lives; game.mazeNum = 1; game.pause = 0;
+  game.score = 0; game.lives = tunables.lives; game.mazeNum = 1; game.pause = 0; game.perks = [];
   startMaze();
   game.screen = 'play';
   $('title').hidden = true;
@@ -47,6 +80,7 @@ function hud() {
   $('score').textContent = game.score;
   $('lives').textContent = '♥'.repeat(Math.max(0, game.lives));
   $('mazeNum').textContent = game.mazeNum;
+  $('perkIcons').textContent = game.perks.map(p => p.icon).join('');
 }
 
 function gameOver() {
@@ -86,14 +120,14 @@ function update(dt) {
   if (game.screen !== 'play') return;
   if (game.pause > 0) {
     game.pause -= dt;
-    if (game.pause <= 0 && game.maze.pips.size === 0) { game.mazeNum++; startMaze(); hud(); }
+    if (game.pause <= 0 && game.maze.pips.size === 0) offerPerks();
     return;
   }
   const { maze, player } = game;
   const ramp = Math.min(tunables.ghostRampMax, 1 + tunables.ghostRamp * (game.mazeNum - 1));
-  const dashing = player.straight >= tunables.dashAfter;
+  const dashing = player.straight >= stat('dashAfter');
   game.dashing = dashing;
-  const speed = tunables.playerSpeed * (dashing ? tunables.dashMult : 1);
+  const speed = stat('playerSpeed') * (dashing ? stat('dashMult') : 1);
   advance(player, speed * dt, playerChooser(maze, game.input), p => {
     if (maze.pips.delete(p.x + ',' + p.y)) { game.score += tunables.pipScore; hud(); }
   });
