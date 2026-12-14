@@ -1,8 +1,15 @@
 {
-  "title": "New Game",
-  "tag": "Genre · browser",
-  "detail": "One sentence that sells the game on the hub card.",
-  "status": "wip",
-  "version": "0.1",
-  "order": 100
+  "title": "Gobz",
+  "tag": "Pac-Man roguelike · browser",
+  "detail": "Run three tiles straight to dash, outrun three ghosts, and pick a perk after every maze.",
+  "status": "live",
+  "version": "1.0",
+  "order": 100,
+  "shots": {
+    "steps": [ { "click": "#btnPlay" }, { "wait": 300 }, { "down": "KeyD" }, { "wait": 1200 } ],
+    "count": 3,
+    "every": 1200,
+    "between": [ { "up": "KeyD" }, { "down": "KeyW" }, { "wait": 200 }, { "up": "KeyW" }, { "down": "KeyD" } ],
+    "clip": "canvas"
+  }
 }
