@@ -11,5 +11,11 @@
   "ghostSpeed": 5.6,
   "swipePx": 24,
   "hitRadius": 0.6,
-  "respawnPause": 0.9
+  "respawnPause": 0.9,
+  "lives": 3,
+  "pipScore": 10,
+  "clearBonus": 100,
+  "ghostRamp": 0.06,
+  "ghostRampMax": 1.4,
+  "clearPause": 1.0
 }
