@@ -57,5 +57,6 @@
   "mineRadius": 1.8,
   "mineDamage": 2,
   "shockRadius": 2.6,
-  "lanceReach": 0.5
+  "lanceReach": 0.5,
+  "mutatorChance": 0.25
 }
