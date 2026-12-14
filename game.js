@@ -1,73 +1,32 @@
 // Entry point. Content lives in data/*.json, logic in js/.
-import { parseMaze, DIRS } from './js/maze.js';
-import { makeActor, actorPos, advance, reverse, playerChooser, ghostChooser } from './js/actors.js';
+import { createWorld } from './js/world.js';
+import { DIRS, OPPOSITE } from './js/maze.js';
+import { makeActor, actorPos, advance, reverse, playerChooser } from './js/actors.js';
 
 const load = f => fetch('data/' + f).then(r => r.json());
-const [tunables, levels, ghostRows, perkRows] = await Promise.all([load('tunables.json'), load('levels.json'), load('ghosts.json'), load('perks.json')]);
+const [tunables, rooms, biomes] = await Promise.all([load('tunables.json'), load('rooms.json'), load('biomes.json')]);
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const $ = id => document.getElementById(id);
 
-const game = { screen: 'title', maze: null, player: null, ghosts: [], input: { want: null }, dashing: false, pause: 0, score: 0, lives: 0, perks: [], mazeNum: 1, best: Number(localStorage.getItem('gobz:best')) || 0 };
+const game = { screen: 'title', world: null, player: null, input: { want: null }, dashing: false, score: 0, depth: 0, seed: 0, cam: { x: 0, y: 0 } };
 window.gobz = game; // for tests
 
-function startMaze() {
-  game.maze = parseMaze(levels[0]);
-  resetPositions();
-}
-
-// A stat is its tunable with every active perk's add/mul applied (add first, then mul).
-function stat(name) {
-  let v = tunables[name];
-  for (const p of game.perks) v += p.mods[name]?.add || 0;
-  for (const p of game.perks) v *= p.mods[name]?.mul ?? 1;
-  return name === 'dashAfter' ? Math.max(1, v) : v;
-}
-
-function offerPerks() {
-  const pool = [...perkRows].sort(() => Math.random() - 0.5).slice(0, 3);
-  const box = $('perkChoices');
-  box.replaceChildren(...pool.map(p => {
-    const b = document.createElement('button');
-    b.className = 'perk';
-    b.dataset.perk = p.id;
-    b.innerHTML = `<b>${p.icon} ${p.name}</b><br><small>${p.text}</small>`;
-    b.addEventListener('click', () => pickPerk(p));
-    return b;
-  }));
-  game.screen = 'perk';
-  $('perkPick').hidden = false;
-}
-
-function pickPerk(p) {
-  game.perks.push(p);
-  if (p.mods.lives) game.lives += p.mods.lives.add || 0;
-  $('perkPick').hidden = true;
-  game.mazeNum++;
-  startMaze();
-  game.screen = 'play';
-  hud();
-}
-
-function resetPositions() {
-  const maze = game.maze;
-  game.player = makeActor(maze.player, 'left');
+function newRun() {
+  const param = Number(new URLSearchParams(location.search).get('seed'));
+  game.seed = param || (Math.random() * 2 ** 31) | 0;
+  game.world = createWorld({ rooms, biomes, tunables, seed: game.seed });
+  game.player = makeActor({ x: 3, y: 3 }, 'right');
   game.player.moving = false;
-  game.ghosts = maze.ghosts.slice(0, ghostRows.length).map((pos, i) => {
-    const row = ghostRows[i];
-    const a = makeActor(pos, 'up');
-    a.row = row;
-    a.choose = ghostChooser(maze, row, () => ({ tile: { x: game.player.x, y: game.player.y }, dir: game.player.dir }));
-    return a;
-  });
   game.input.want = null;
-  game.dashing = false;
+  game.score = 0; game.depth = 0; game.dashing = false;
+  game.world.around(3, 3, tunables.loadRadius, tunables.keepRadius);
+  game.cam = { x: 3, y: 3 };
 }
 
 function play() {
-  game.score = 0; game.lives = tunables.lives; game.mazeNum = 1; game.pause = 0; game.perks = [];
-  startMaze();
+  newRun();
   game.screen = 'play';
   $('title').hidden = true;
   $('over').hidden = true;
@@ -78,17 +37,9 @@ $('btnAgain').addEventListener('click', play);
 
 function hud() {
   $('score').textContent = game.score;
-  $('lives').textContent = '♥'.repeat(Math.max(0, game.lives));
-  $('mazeNum').textContent = game.mazeNum;
-  $('perkIcons').textContent = game.perks.map(p => p.icon).join('');
-}
-
-function gameOver() {
-  game.screen = 'over';
-  if (game.score > game.best) { game.best = game.score; localStorage.setItem('gobz:best', game.best); }
-  $('finalScore').textContent = game.score;
-  $('bestScore').textContent = game.best;
-  $('over').hidden = false;
+  $('depth').textContent = game.depth;
+  const b = game.world && game.world.biomeAtTile(game.player.x, game.player.y);
+  $('biome').textContent = b ? b.name : '';
 }
 
 // --- input: keyboard + touch swipe -------------------------------------------------
@@ -96,7 +47,7 @@ const KEYS = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', Arrow
 function steer(dir) {
   game.input.want = dir;
   const p = game.player;
-  if (p && game.screen === 'play' && p.t > 0 && dir === { up: 'down', down: 'up', left: 'right', right: 'left' }[p.dir]) reverse(p);
+  if (p && game.screen === 'play' && p.t > 0 && dir === OPPOSITE[p.dir]) reverse(p);
 }
 addEventListener('keydown', e => {
   if (KEYS[e.code]) { steer(KEYS[e.code]); e.preventDefault(); }
@@ -118,86 +69,69 @@ canvas.addEventListener('touchend', () => { touch = null; });
 // --- simulation --------------------------------------------------------------------
 function update(dt) {
   if (game.screen !== 'play') return;
-  if (game.pause > 0) {
-    game.pause -= dt;
-    if (game.pause <= 0 && game.maze.pips.size === 0) offerPerks();
-    return;
-  }
-  const { maze, player } = game;
-  const ramp = Math.min(tunables.ghostRampMax, 1 + tunables.ghostRamp * (game.mazeNum - 1));
-  const dashing = player.straight >= stat('dashAfter');
-  game.dashing = dashing;
-  const speed = stat('playerSpeed') * (dashing ? stat('dashMult') : 1);
-  advance(player, speed * dt, playerChooser(maze, game.input), p => {
-    if (maze.pips.delete(p.x + ',' + p.y)) { game.score += tunables.pipScore; hud(); }
+  const { world, player } = game;
+  game.dashing = player.straight >= tunables.dashAfter;
+  const speed = tunables.playerSpeed * (game.dashing ? tunables.dashMult : 1);
+  advance(player, speed * dt, playerChooser(world, game.input), p => {
+    if (world.takePip(p.x, p.y)) game.score += tunables.pipScore;
+    const ring = world.ringAtTile(p.x, p.y);
+    if (ring > game.depth) { game.depth = ring; game.score += tunables.depthBonus; }
+    world.around(p.x, p.y, tunables.loadRadius, tunables.keepRadius);
+    hud();
   });
-  for (const g of game.ghosts) advance(g, tunables.ghostSpeed * ramp * g.row.speedMult * dt, g.choose);
-  if (maze.pips.size === 0) {
-    game.score += tunables.clearBonus; hud();
-    game.pause = tunables.clearPause;
-    return;
-  }
-  const pp = actorPos(player);
-  if (game.ghosts.some(g => { const gp = actorPos(g); return Math.hypot(gp.x - pp.x, gp.y - pp.y) < tunables.hitRadius; })) {
-    game.lives--; hud();
-    if (game.lives <= 0) return gameOver();
-    game.pause = tunables.respawnPause;
-    resetPositions();
-  }
+  const pp = actorPos(player), d = DIRS[player.dir];
+  const lead = player.moving ? tunables.camLead * (game.dashing ? 1.5 : 1) : 0;
+  const k = 1 - Math.exp(-tunables.camSmooth * dt);
+  game.cam.x += (pp.x + d[0] * lead - game.cam.x) * k;
+  game.cam.y += (pp.y + d[1] * lead - game.cam.y) * k;
 }
 
 // --- render ------------------------------------------------------------------------
-let view = { cell: 16, ox: 0, oy: 0 };
+let cell = 24;
 function resize() {
   const dpr = devicePixelRatio || 1;
   canvas.width = Math.round(innerWidth * dpr);
   canvas.height = Math.round(innerHeight * dpr);
-  if (!game.maze) return;
-  const top = 48 * dpr; // room for the Quit link
-  const cell = Math.floor(Math.min(canvas.width / game.maze.w, (canvas.height - top) / game.maze.h));
-  view = { cell, ox: Math.floor((canvas.width - cell * game.maze.w) / 2), oy: Math.floor(top + (canvas.height - top - cell * game.maze.h) / 2) };
+  cell = Math.max(8, Math.round(Math.min(canvas.width, canvas.height) / tunables.viewTiles));
 }
 addEventListener('resize', resize);
 
 function draw() {
   ctx.fillStyle = tunables.background;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  const { maze } = game;
-  if (!maze) return;
-  const { cell, ox, oy } = view;
-  ctx.fillStyle = tunables.wall;
-  for (let y = 0; y < maze.h; y++) for (let x = 0; x < maze.w; x++) {
-    if (maze.walls[y][x]) ctx.fillRect(ox + x * cell + 1, oy + y * cell + 1, cell - 2, cell - 2);
-  }
-  ctx.fillStyle = tunables.pip;
-  for (const k of maze.pips) {
-    const [x, y] = k.split(',').map(Number);
-    ctx.beginPath(); ctx.arc(ox + (x + 0.5) * cell, oy + (y + 0.5) * cell, cell * 0.12, 0, 7); ctx.fill();
-  }
-  for (const g of game.ghosts) blob(actorPos(g), g.row.color, 0.42, g.dir);
-  const pp = actorPos(game.player);
-  if (game.dashing) { // dash trail
-    const d = DIRS[game.player.dir];
-    for (let i = 1; i <= 3; i++) {
-      ctx.globalAlpha = 0.25 / i;
-      blob({ x: pp.x - d[0] * i * 0.45, y: pp.y - d[1] * i * 0.45 }, tunables.dashColor, 0.42);
+  const { world, cam } = game;
+  if (!world) return;
+  const ox = canvas.width / 2 - (cam.x + 0.5) * cell, oy = canvas.height / 2 - (cam.y + 0.5) * cell;
+  const x0 = Math.floor(-ox / cell), x1 = Math.ceil((canvas.width - ox) / cell);
+  const y0 = Math.floor(-oy / cell), y1 = Math.ceil((canvas.height - oy) / cell);
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const c = world.chunkAt(x, y), b = c.biome, px = ox + x * cell, py = oy + y * cell;
+    if (world.isWall(x, y)) {
+      ctx.fillStyle = b.wall; ctx.fillRect(px, py, cell, cell);
+      ctx.strokeStyle = b.edge; ctx.globalAlpha = 0.35; ctx.lineWidth = Math.max(1, cell / 16);
+      ctx.strokeRect(px + 0.5, py + 0.5, cell - 1, cell - 1); ctx.globalAlpha = 1;
+    } else {
+      ctx.fillStyle = b.floor; ctx.fillRect(px, py, cell, cell);
+      if (c.pips.has(x + ',' + y)) {
+        ctx.fillStyle = b.pip;
+        ctx.globalAlpha = 0.25; ctx.beginPath(); ctx.arc(px + cell / 2, py + cell / 2, cell * 0.22, 0, 7); ctx.fill();
+        ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(px + cell / 2, py + cell / 2, cell * 0.11, 0, 7); ctx.fill();
+      }
     }
-    ctx.globalAlpha = 1;
   }
-  blob(pp, game.dashing ? tunables.dashColor : tunables.player, 0.42, game.player.dir);
-}
-function blob(p, color, r, dir) {
-  const { cell, ox, oy } = view;
-  const cx = ox + (p.x + 0.5) * cell, cy = oy + (p.y + 0.5) * cell;
-  ctx.fillStyle = color;
-  ctx.beginPath(); ctx.arc(cx, cy, cell * r, 0, 7); ctx.fill();
-  if (dir) { // eye shows heading
-    ctx.fillStyle = '#070b18';
-    ctx.beginPath(); ctx.arc(cx + DIRS[dir][0] * cell * 0.18, cy + DIRS[dir][1] * cell * 0.18 - cell * 0.05, cell * 0.08, 0, 7); ctx.fill();
+  const pp = actorPos(game.player), cx = ox + (pp.x + 0.5) * cell, cy = oy + (pp.y + 0.5) * cell, d = DIRS[game.player.dir];
+  if (game.dashing) for (let i = 1; i <= 3; i++) {
+    ctx.globalAlpha = 0.3 / i; ctx.fillStyle = tunables.dashColor;
+    ctx.beginPath(); ctx.arc(cx - d[0] * i * cell * 0.45, cy - d[1] * i * cell * 0.45, cell * 0.4, 0, 7); ctx.fill();
   }
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = game.dashing ? tunables.dashColor : tunables.player;
+  ctx.beginPath(); ctx.arc(cx, cy, cell * 0.4, 0, 7); ctx.fill();
+  ctx.fillStyle = '#070b18';
+  ctx.beginPath(); ctx.arc(cx + d[0] * cell * 0.17, cy + d[1] * cell * 0.17 - cell * 0.05, cell * 0.08, 0, 7); ctx.fill();
 }
 
-startMaze(); // show the maze behind the title
+newRun(); // show the world behind the title
 resize();
 let last = performance.now();
 function frame(now) {
