@@ -18,5 +18,12 @@
   "pipDensity": 0.5,
   "loadRadius": 1,
   "keepRadius": 3,
-  "depthBonus": 200
+  "depthBonus": 200,
+  "xpBase": 10,
+  "xpGrowth": 6,
+  "pipXp": 1,
+  "rerolls": 3,
+  "rerollEvery": 100,
+  "magnet": 0,
+  "xpMul": 1
 }

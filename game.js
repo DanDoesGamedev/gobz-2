@@ -4,13 +4,13 @@ import { DIRS, OPPOSITE } from './js/maze.js';
 import { makeActor, actorPos, advance, reverse, playerChooser } from './js/actors.js';
 
 const load = f => fetch('data/' + f).then(r => r.json());
-const [tunables, rooms, biomes] = await Promise.all([load('tunables.json'), load('rooms.json'), load('biomes.json')]);
+const [tunables, rooms, biomes, perkRows] = await Promise.all([load('tunables.json'), load('rooms.json'), load('biomes.json'), load('perks.json')]);
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const $ = id => document.getElementById(id);
 
-const game = { screen: 'title', world: null, player: null, input: { want: null }, dashing: false, score: 0, depth: 0, seed: 0, cam: { x: 0, y: 0 } };
+const game = { screen: 'title', world: null, player: null, input: { want: null }, dashing: false, score: 0, depth: 0, seed: 0, level: 1, xp: 0, pips: 0, rerolls: 0, perks: [], pending: 0, offer: [], cam: { x: 0, y: 0 } };
 window.gobz = game; // for tests
 
 function newRun() {
@@ -20,7 +20,7 @@ function newRun() {
   game.player = makeActor({ x: 3, y: 3 }, 'right');
   game.player.moving = false;
   game.input.want = null;
-  game.score = 0; game.depth = 0; game.dashing = false;
+  Object.assign(game, { score: 0, depth: 0, dashing: false, level: 1, xp: 0, pips: 0, rerolls: tunables.rerolls, perks: [], pending: 0, offer: [] });
   game.world.around(3, 3, tunables.loadRadius, tunables.keepRadius);
   game.cam = { x: 3, y: 3 };
 }
@@ -35,7 +35,62 @@ function play() {
 $('btnPlay').addEventListener('click', play);
 $('btnAgain').addEventListener('click', play);
 
+// A stat is its tunable with every active perk's add/mul applied (add first, then mul).
+function stat(name) {
+  let v = tunables[name];
+  for (const p of game.perks) v += p.mods[name]?.add || 0;
+  for (const p of game.perks) v *= p.mods[name]?.mul ?? 1;
+  return name === 'dashAfter' ? Math.max(1, v) : v;
+}
+const xpNeeded = level => tunables.xpBase + tunables.xpGrowth * (level - 1);
+
+function gainPip() {
+  game.score += tunables.pipScore;
+  game.pips++;
+  if (game.pips % tunables.rerollEvery === 0) game.rerolls++;
+  game.xp += tunables.pipXp * stat('xpMul');
+  while (game.xp >= xpNeeded(game.level)) { game.xp -= xpNeeded(game.level); game.level++; game.pending++; }
+}
+
+function rollOffer() {
+  game.offer = [...perkRows].sort(() => Math.random() - 0.5).slice(0, 3);
+  const box = $('perkChoices');
+  box.replaceChildren(...game.offer.map(p => {
+    const b = document.createElement('button');
+    b.className = 'perk';
+    b.dataset.perk = p.id;
+    b.innerHTML = `<b>${p.icon} ${p.name}</b><br><small>${p.text}</small>`;
+    b.addEventListener('click', () => pickPerk(p));
+    return b;
+  }));
+  $('btnReroll').textContent = `Reroll (${game.rerolls})`;
+  $('btnReroll').disabled = game.rerolls <= 0;
+}
+function openPerks() {
+  game.screen = 'perk';
+  rollOffer();
+  $('perkLevel').textContent = game.level - game.pending + 1;
+  $('perkPick').hidden = false;
+}
+function pickPerk(p) {
+  game.perks.push(p);
+  game.pending--;
+  $('perkPick').hidden = true;
+  if (game.pending > 0) return openPerks();
+  game.screen = 'play';
+  hud();
+}
+$('btnReroll').addEventListener('click', () => { if (game.rerolls > 0) { game.rerolls--; rollOffer(); } });
+
+let hudKey = '';
 function hud() {
+  const b0 = game.world && game.world.biomeAtTile(game.player.x, game.player.y);
+  const key = [game.level, Math.round(game.xp * 10), game.score, game.depth, game.perks.length, b0 && b0.id].join('|');
+  if (key === hudKey) return;
+  hudKey = key;
+  $('level').textContent = game.level;
+  $('xpFill').style.width = Math.min(100, (game.xp / xpNeeded(game.level)) * 100) + '%';
+  $('perkIcons').textContent = game.perks.map(p => p.icon).join('');
   $('score').textContent = game.score;
   $('depth').textContent = game.depth;
   const b = game.world && game.world.biomeAtTile(game.player.x, game.player.y);
@@ -70,16 +125,25 @@ canvas.addEventListener('touchend', () => { touch = null; });
 function update(dt) {
   if (game.screen !== 'play') return;
   const { world, player } = game;
-  game.dashing = player.straight >= tunables.dashAfter;
-  const speed = tunables.playerSpeed * (game.dashing ? tunables.dashMult : 1);
+  game.dashing = player.straight >= stat('dashAfter');
+  const speed = stat('playerSpeed') * (game.dashing ? stat('dashMult') : 1);
   advance(player, speed * dt, playerChooser(world, game.input), p => {
-    if (world.takePip(p.x, p.y)) game.score += tunables.pipScore;
+    if (world.takePip(p.x, p.y)) gainPip();
     const ring = world.ringAtTile(p.x, p.y);
     if (ring > game.depth) { game.depth = ring; game.score += tunables.depthBonus; }
     world.around(p.x, p.y, tunables.loadRadius, tunables.keepRadius);
     hud();
   });
   const pp = actorPos(player), d = DIRS[player.dir];
+  const mag = stat('magnet');
+  if (mag > 0) {
+    const r = Math.ceil(mag), tx = Math.round(pp.x), ty = Math.round(pp.y);
+    for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      if (Math.hypot(tx + dx - pp.x, ty + dy - pp.y) <= mag && world.hasPip(tx + dx, ty + dy) && world.takePip(tx + dx, ty + dy)) gainPip();
+    }
+  }
+  hud();
+  if (game.pending > 0) { openPerks(); return; }
   const lead = player.moving ? tunables.camLead * (game.dashing ? 1.5 : 1) : 0;
   const k = 1 - Math.exp(-tunables.camSmooth * dt);
   game.cam.x += (pp.x + d[0] * lead - game.cam.x) * k;

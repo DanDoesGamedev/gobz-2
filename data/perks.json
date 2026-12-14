@@ -1,5 +1,7 @@
 [
-  { "id": "hotstart",  "icon": "🔥", "name": "Hot Start",  "text": "Dash starts 1 tile sooner",  "mods": { "dashAfter":  { "add": -1 } } },
-  { "id": "longlegs",  "icon": "🦵", "name": "Long Legs",  "text": "+10% move speed",            "mods": { "playerSpeed": { "mul": 1.1 } } },
-  { "id": "spare",     "icon": "💛", "name": "Spare Life", "text": "+1 life, right now",         "mods": { "lives": { "add": 1 } } }
+  { "id": "hotstart",   "icon": "🔥", "name": "Hot Start",   "text": "Dash starts 1 tile sooner",     "mods": { "dashAfter":   { "add": -1 } } },
+  { "id": "longlegs",   "icon": "🦵", "name": "Long Legs",   "text": "+10% move speed",               "mods": { "playerSpeed": { "mul": 1.1 } } },
+  { "id": "afterburn",  "icon": "🚀", "name": "Afterburner", "text": "Dash is +0.25 faster",          "mods": { "dashMult":    { "add": 0.25 } } },
+  { "id": "magnet",     "icon": "🧲", "name": "Magnet",      "text": "Eat pips from 1 tile away",     "mods": { "magnet":      { "add": 1 } } },
+  { "id": "lucky",      "icon": "🍀", "name": "Lucky Pips",  "text": "+25% XP from pips",             "mods": { "xpMul":       { "mul": 1.25 } } }
 ]
