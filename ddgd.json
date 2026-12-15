@@ -40,5 +40,19 @@
       }
     ],
     "clip": "canvas"
+  },
+  "support": {
+    "mobile": {
+      "status": "yes",
+      "note": "Hold and drag to move, on-screen Shoot and Dash buttons. Tested in phone-size emulation."
+    },
+    "browser": {
+      "status": "yes",
+      "note": "Plays in your browser."
+    },
+    "download": {
+      "status": "no",
+      "note": "No download."
+    }
   }
 }
