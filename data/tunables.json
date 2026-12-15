@@ -85,5 +85,8 @@
   "modLight": 3.4,
   "mutedLit": 0.3,
   "litSpeed": 2.5,
-  "ambientMax": 120
+  "ambientMax": 120,
+  "blastCd": 8,
+  "blastDamage": 2,
+  "shieldCd": 12
 }
