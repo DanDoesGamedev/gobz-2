@@ -6,13 +6,18 @@
   "text": "Plain Pac-Man, levels up faster",
   "start": [
    "lucky"
-  ]
+  ],
+  "look": {
+   "ears": "long",
+   "eyes": 1,
+   "hat": "none"
+  }
  },
  {
   "id": "dasher",
   "name": "Dasher",
   "color": "#fb923c",
-  "text": "Quick Dash + Long Dash",
+  "text": "Dash weapon: quick and long",
   "start": [
    "dash",
    "quickdash",
@@ -20,6 +25,12 @@
   ],
   "unlock": {
    "depth": 3
+  },
+  "look": {
+   "ears": "long",
+   "eyes": 1,
+   "hat": "headband",
+   "accent": "#ef4444"
   }
  },
  {
@@ -33,6 +44,11 @@
   ],
   "unlock": {
    "depth": 5
+  },
+  "look": {
+   "ears": "round",
+   "eyes": 3,
+   "hat": "none"
   }
  },
  {
@@ -46,6 +62,12 @@
   ],
   "unlock": {
    "kills": 60
+  },
+  "look": {
+   "ears": "none",
+   "eyes": 2,
+   "hat": "horns",
+   "accent": "#e5e7eb"
   }
  }
 ]

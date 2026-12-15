@@ -3,8 +3,8 @@
   "id": "dash",
   "icon": "»",
   "name": "Dash",
-  "text": "Unlocks Dash (Shift / K): burst of speed that smashes enemies",
-  "slot": "movement",
+  "text": "Unlocks Dash (Shift / K): burst of speed that smashes enemies. Replaces Shoot",
+  "slot": "weapon",
   "mods": {
    "dashOn": {
     "add": 1
@@ -15,7 +15,7 @@
   "id": "shoot",
   "icon": "●",
   "name": "Shoot",
-  "text": "Unlocks Shoot (Space / J): fire the way you face",
+  "text": "Unlocks Shoot (Space / J): fire the way you face. Replaces Dash",
   "slot": "weapon",
   "mods": {
    "shootOn": {
@@ -33,7 +33,7 @@
     "mul": 0.75
    }
   },
-  "slot": "movement",
+  "slot": "weapon",
   "requires": "dash"
  },
  {
@@ -46,7 +46,7 @@
     "add": 0.15
    }
   },
-  "slot": "movement",
+  "slot": "weapon",
   "requires": "dash"
  },
  {
@@ -59,7 +59,7 @@
     "add": 0.4
    }
   },
-  "slot": "movement",
+  "slot": "weapon",
   "requires": "dash"
  },
  {
@@ -75,7 +75,7 @@
     "mul": 1.5
    }
   },
-  "synergy": "Dash + Shoot",
+  "synergy": "Weapons",
   "slot": "passive"
  },
  {
@@ -88,7 +88,7 @@
     "add": 0.5
    }
   },
-  "slot": "movement",
+  "slot": "weapon",
   "requires": "dash"
  },
  {
@@ -101,7 +101,7 @@
     "add": 1
    }
   },
-  "slot": "movement",
+  "slot": "weapon",
   "requires": "dash"
  },
  {
@@ -115,7 +115,7 @@
    }
   },
   "synergy": "Dash + Mines",
-  "slot": "movement",
+  "slot": "weapon",
   "requires": "dash"
  },
  {
@@ -128,8 +128,7 @@
     "add": 1
    }
   },
-  "synergy": "Dash + Shoot",
-  "slot": "movement",
+  "slot": "weapon",
   "requires": "dash"
  },
  {
@@ -194,7 +193,6 @@
     "add": 1
    }
   },
-  "synergy": "Shoot + Shockwave",
   "slot": "weapon",
   "requires": "shoot"
  },
@@ -220,7 +218,7 @@
     "add": 0.6
    }
   },
-  "synergy": "Dash + Shoot",
+  "synergy": "Weapons",
   "slot": "passive"
  },
  {
@@ -233,7 +231,7 @@
     "add": 0.1
    }
   },
-  "synergy": "Dash + Shoot",
+  "synergy": "Weapons",
   "slot": "passive"
  },
  {
@@ -246,7 +244,7 @@
     "mul": 1.1
    }
   },
-  "slot": "movement"
+  "slot": "passive"
  },
  {
   "id": "magnet",
@@ -363,6 +361,56 @@
    },
    "blastCd": {
     "mul": 0.7
+   }
+  }
+ },
+ {
+  "id": "autorun",
+  "icon": "🏃",
+  "name": "Autorun",
+  "text": "Keep moving by yourself when no direction is held",
+  "slot": "movement",
+  "mods": {
+   "autorun": {
+    "add": 1
+   }
+  }
+ },
+ {
+  "id": "momentum",
+  "icon": "📈",
+  "name": "Momentum",
+  "text": "+4% speed per straight tile, up to 8",
+  "slot": "movement",
+  "requires": "autorun",
+  "mods": {
+   "momentum": {
+    "add": 1
+   }
+  }
+ },
+ {
+  "id": "wallhop",
+  "icon": "🧱",
+  "name": "Wall Hop",
+  "text": "Push into a 1-tile wall to hop through it (6s cooldown)",
+  "slot": "movement",
+  "mods": {
+   "hopOn": {
+    "add": 1
+   }
+  }
+ },
+ {
+  "id": "quickhop",
+  "icon": "🐇",
+  "name": "Quick Hop",
+  "text": "Wall Hop recharges 40% faster",
+  "slot": "movement",
+  "requires": "wallhop",
+  "mods": {
+   "hopCd": {
+    "mul": 0.6
    }
   }
  }

@@ -88,5 +88,9 @@
   "ambientMax": 120,
   "blastCd": 8,
   "blastDamage": 2,
-  "shieldCd": 12
+  "shieldCd": 12,
+  "hopCd": 6,
+  "stickDead": 20,
+  "stickMax": 56,
+  "stickSwitch": 1.3
 }

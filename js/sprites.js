@@ -94,18 +94,25 @@ export function drawBodyFx(ctx, body, x, y, r, d, t, e) {
 export const bodyParticle = { spiky: '#f8fafc', charger: '#fbbf24', blinker: '#e9d5ff', splitter: '#86efac' };
 
 // A goblin head seen from above-front, facing a cardinal direction. `mouth` 0..1 is how open the jaw is.
-export function drawGoblin(ctx, x, y, r, dir, skin, mouth, t) {
+export function drawGoblin(ctx, x, y, r, dir, skin, mouth, t, look = {}) {
   const ang = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 }[dir];
+  const { ears = 'long', eyes = 1, hat = 'none', accent = '#facc15' } = look;
   ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
   const flip = dir === 'left' ? -1 : 1; ctx.scale(1, flip); // keep the eye on top when facing left
-  ctx.fillStyle = skin; // ears: long and pointed, swept back
-  for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(-r * 0.2, s * r * 0.55); ctx.lineTo(-r * 1.15, s * r * 1.1); ctx.lineTo(-r * 0.7, s * r * 0.2); ctx.fill(); }
+  ctx.fillStyle = skin;
+  if (ears === 'long') for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(-r * 0.2, s * r * 0.55); ctx.lineTo(-r * 1.15, s * r * 1.1); ctx.lineTo(-r * 0.7, s * r * 0.2); ctx.fill(); } // swept back, pointed
+  if (ears === 'round') for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(-r * 0.25, s * r * 0.95, r * 0.34, 0, TAU); ctx.fill(); }
+  if (hat === 'horns') { ctx.fillStyle = accent; for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(r * 0.05, s * r * 0.75); ctx.lineTo(r * 0.75, s * r * 1.3); ctx.lineTo(r * 0.45, s * r * 0.7); ctx.fill(); } ctx.fillStyle = skin; }
   const open = 0.12 + mouth * 0.85;
   ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, r, open, TAU - open); ctx.closePath(); ctx.fill();
+  if (hat === 'headband') { ctx.strokeStyle = accent; ctx.lineWidth = r * 0.28; ctx.beginPath(); ctx.moveTo(-r * 0.2, -r * 0.92); ctx.lineTo(-r * 0.2, r * 0.92); ctx.stroke(); ctx.beginPath(); ctx.moveTo(-r * 0.2, r * 0.7); ctx.lineTo(-r * 1.2, r * 0.9); ctx.stroke(); } // tails trail behind
+  if (hat === 'crown') { ctx.fillStyle = accent; ctx.beginPath(); ctx.arc(-r * 0.15, 0, r * 0.6, Math.PI * 0.5, Math.PI * 1.5); ctx.fill(); }
   ctx.fillStyle = '#fff'; // fangs along the jaw edges
-  for (const s of [-1, 1]) { const a = s * open; ctx.beginPath(); ctx.moveTo(Math.cos(a) * r * 0.98, Math.sin(a) * r * 0.98); ctx.lineTo(Math.cos(a) * r * 0.62 - s * 0, Math.sin(a) * r * 0.62 - s * r * 0.12); ctx.lineTo(Math.cos(a - s * 0.3) * r * 0.9, Math.sin(a - s * 0.3) * r * 0.9); ctx.fill(); }
-  ctx.fillStyle = '#fef08a'; ctx.beginPath(); ctx.arc(r * 0.22, -r * 0.5, r * 0.19, 0, TAU); ctx.fill();
-  ctx.fillStyle = dark; ctx.beginPath(); ctx.arc(r * 0.28, -r * 0.5, r * 0.09, 0, TAU); ctx.fill();
-  ctx.strokeStyle = dark; ctx.lineWidth = Math.max(1.5, r / 7); ctx.beginPath(); ctx.moveTo(r * 0.0, -r * 0.78); ctx.lineTo(r * 0.45, -r * 0.62); ctx.stroke(); // brow
+  for (const s of [-1, 1]) { const a = s * open; ctx.beginPath(); ctx.moveTo(Math.cos(a) * r * 0.98, Math.sin(a) * r * 0.98); ctx.lineTo(Math.cos(a) * r * 0.62, Math.sin(a) * r * 0.62 - s * r * 0.12); ctx.lineTo(Math.cos(a - s * 0.3) * r * 0.9, Math.sin(a - s * 0.3) * r * 0.9); ctx.fill(); }
+  const eye = (ex, ey, er) => { ctx.fillStyle = '#fef08a'; ctx.beginPath(); ctx.arc(r * ex, r * ey, r * er, 0, TAU); ctx.fill(); ctx.fillStyle = dark; ctx.beginPath(); ctx.arc(r * (ex + 0.06), r * ey, r * er * 0.5, 0, TAU); ctx.fill(); };
+  if (eyes === 1) eye(0.22, -0.5, 0.19);
+  else if (eyes === 2) { eye(0.22, -0.5, 0.17); eye(0.22, 0.5, 0.17); }
+  else { eye(0.2, -0.55, 0.14); eye(0.2, 0.55, 0.14); eye(0.5, 0, 0.14); }
+  ctx.strokeStyle = dark; ctx.lineWidth = Math.max(1.5, r / 7); ctx.beginPath(); ctx.moveTo(0, -r * 0.78); ctx.lineTo(r * 0.45, -r * 0.62); ctx.stroke(); // brow
   ctx.restore();
 }

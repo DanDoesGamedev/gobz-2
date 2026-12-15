@@ -57,7 +57,7 @@ const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const $ = id => document.getElementById(id);
 
-const game = { screen: 'title', world: null, player: null, input: { want: null, held: [] }, dashing: false, dashT: 0, dashCd: 0, shootCd: 0, blastCd: 0, shield: false, shieldT: 0, fireHeld: false, dashHeld: false, blastHeld: false, score: 0, depth: 0, seed: 0, level: 1, xp: 0, pips: 0, rerolls: 0, perks: [], pending: 0, offer: [], hp: 0, invuln: 0, time: 0, mutator: null, pickups: [], power: 0, shots: [], mines: [], rings: [], enemies: [], parts: [], shake: 0, lit: {}, amb: [], kills: 0, best: Number(localStorage.getItem('gobz:best')) || 0, cam: { x: 0, y: 0 } };
+const game = { screen: 'title', world: null, player: null, input: { want: null, held: [] }, dashing: false, dashT: 0, dashCd: 0, shootCd: 0, blastCd: 0, hopCd: 0, shield: false, shieldT: 0, fireHeld: false, dashHeld: false, blastHeld: false, score: 0, depth: 0, seed: 0, level: 1, xp: 0, pips: 0, rerolls: 0, perks: [], pending: 0, offer: [], hp: 0, invuln: 0, time: 0, mutator: null, pickups: [], power: 0, shots: [], mines: [], rings: [], enemies: [], parts: [], shake: 0, lit: {}, amb: [], kills: 0, best: Number(localStorage.getItem('gobz:best')) || 0, cam: { x: 0, y: 0 } };
 window.gobz = game; // for tests
 
 function newRun() {
@@ -430,19 +430,36 @@ addEventListener('keyup', e => {
 });
 addEventListener('blur', () => { game.input.held = []; game.input.want = null; game.fireHeld = game.dashHeld = game.blastHeld = false; });
 // Touch: hold and drag to move (release to stop); on-screen buttons for the weapons
-let touch = null; // { id, x, y }: the finger that steers; other fingers are free for the buttons
+// Floating stick: the anchor is where the finger lands. Direction is one axis at a time with hysteresis (the
+// other axis must clearly win to switch), so wobble inside a corridor never turns you.
+let touch = null; // { id, x, y: anchor, dir }
+const stick = $('stick'), knob = $('stickKnob');
 const findTouch = e => touch && [...e.changedTouches].find(t => t.identifier === touch.id);
-canvas.addEventListener('touchstart', e => { if (!touch) { const t = e.changedTouches[0]; touch = { id: t.identifier, x: t.clientX, y: t.clientY }; } e.preventDefault(); }, { passive: false });
+const showStick = (fx, fy) => {
+  stick.hidden = false; stick.style.left = touch.x + 'px'; stick.style.top = touch.y + 'px';
+  const dx = fx - touch.x, dy = fy - touch.y, d = Math.hypot(dx, dy) || 1, k = Math.min(1, tunables.stickMax / d);
+  knob.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
+};
+canvas.addEventListener('touchstart', e => {
+  if (!touch) { const t = e.changedTouches[0]; touch = { id: t.identifier, x: t.clientX, y: t.clientY, dir: null }; showStick(t.clientX, t.clientY); }
+  e.preventDefault();
+}, { passive: false });
 canvas.addEventListener('touchmove', e => {
   const t = findTouch(e); e.preventDefault();
   if (!t) return;
-  const dx = t.clientX - touch.x, dy = t.clientY - touch.y, d = Math.hypot(dx, dy);
-  if (d < tunables.swipePx) return;
-  steer(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'));
-  const k = tunables.swipePx * 0.3 / d; // drag the anchor along, close behind the finger, so turning back needs only a short flick
-  touch.x = t.clientX - dx * k; touch.y = t.clientY - dy * k;
+  let dx = t.clientX - touch.x, dy = t.clientY - touch.y;
+  const d = Math.hypot(dx, dy);
+  if (d > tunables.stickMax) { touch.x = t.clientX - dx * tunables.stickMax / d; touch.y = t.clientY - dy * tunables.stickMax / d; dx = t.clientX - touch.x; dy = t.clientY - touch.y; }
+  showStick(t.clientX, t.clientY);
+  if (Math.hypot(dx, dy) < tunables.stickDead) return;
+  const horiz = touch.dir ? touch.dir === 'left' || touch.dir === 'right' : Math.abs(dx) >= Math.abs(dy);
+  const main = horiz ? Math.abs(dx) : Math.abs(dy), side = horiz ? Math.abs(dy) : Math.abs(dx);
+  const flip = touch.dir && side > main * tunables.stickSwitch; // other axis clearly wins
+  const useH = flip ? !horiz : horiz;
+  const dir = useH ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+  if (dir !== touch.dir) { touch.dir = dir; steer(dir); }
 }, { passive: false });
-const stopTouch = e => { if (findTouch(e)) { touch = null; game.input.want = null; } };
+const stopTouch = e => { if (findTouch(e)) { touch = null; stick.hidden = true; game.input.want = null; } };
 canvas.addEventListener('touchend', stopTouch);
 canvas.addEventListener('touchcancel', stopTouch);
 for (const [id, key] of [['btnShoot', 'fireHeld'], ['btnDash', 'dashHeld'], ['btnBlast', 'blastHeld']]) {
@@ -461,8 +478,12 @@ function update(dt) {
   game.dashing = game.dashT > 0;
   if (wasDashing && !game.dashing) endDash(actorPos(player));
   const here = world.trapAt(Math.round(actorPos(player).x), Math.round(actorPos(player).y));
-  const speed = stat('playerSpeed') * (game.dashing ? stat('dashMult') : 1) * (game.mutator?.speedMul || 1) * (here?.type === 'goo' ? tunables.gooSlow : 1);
-  const chooser = playerChooser(world, game.input, () => game.dashing);
+  const speed = stat('playerSpeed') * (1 + Math.min(game.player.straight, 8) * 0.04 * stat('momentum')) * (game.dashing ? stat('dashMult') : 1) * (game.mutator?.speedMul || 1) * (here?.type === 'goo' ? tunables.gooSlow : 1);
+  const chooser = playerChooser(world, game.input, {
+    dashing: () => game.dashing, autorun: () => stat('autorun') > 0,
+    hop: () => { if (stat('hopOn') <= 0 || game.hopCd > 0) return false; game.hopCd = stat('hopCd'); audio.sfx('dash'); burst(player.x, player.y, '#a8a29e', 8); return true; },
+  });
+  game.hopCd -= dt;
   advance(player, speed * dt, chooser, p => {
     if (game.dashing && stat('dashMines') > 0) game.mines.push({ x: p.x, y: p.y });
     if (world.takePip(p.x, p.y)) gainPip();
@@ -685,7 +706,7 @@ function draw() {
   if (stat('dashMult') > tunables.dashMult || stat('dashCd') < tunables.dashCd) { ctx.fillStyle = tunables.dashColor; ctx.beginPath(); ctx.moveTo(-d[0] * cell * 0.62, -d[1] * cell * 0.62); ctx.lineTo(-d[0] * cell * 0.38 - d[1] * cell * 0.12, -d[1] * cell * 0.38 + d[0] * cell * 0.12); ctx.lineTo(-d[0] * cell * 0.38 + d[1] * cell * 0.12, -d[1] * cell * 0.38 - d[0] * cell * 0.12); ctx.fill(); }
   ctx.restore();
   const chew = game.player.moving || game.dashing ? 0.5 + 0.5 * Math.sin(tt2 * 16) : 0, flash = Math.max(0, game.shootFlash || 0) * 6;
-  drawGoblin(ctx, cx, cy, cell * 0.42, game.player.dir, body, Math.min(1, chew * 0.7 + flash), tt2);
+  drawGoblin(ctx, cx, cy, cell * 0.42, game.player.dir, body, Math.min(1, chew * 0.7 + flash), tt2, game.char?.look);
   ctx.globalAlpha = 1;
   drawLight(ox, oy, cx, cy, tt);
   for (const f of arrows) f();
@@ -750,7 +771,8 @@ function renderChars() {
     const open = unlocked(c);
     b.className = 'char' + (c.id === character().id ? ' on' : '');
     b.disabled = !open;
-    b.innerHTML = `<i style="background:${open ? c.color : '#374151'}"></i><span><b>${open ? c.name : '???'}</b><small>${open ? c.text : 'Locked: ' + unlockText(c)}</small></span>`;
+    b.innerHTML = `<canvas width="88" height="88"></canvas><span><b>${open ? c.name : '???'}</b><small>${open ? c.text : 'Locked: ' + unlockText(c)}</small></span>`;
+    { const g = b.firstChild.getContext('2d'); g.scale(2, 2); drawGoblin(g, 22, 22, 15, 'right', open ? c.color : '#374151', 0.35, 0, open ? c.look : { ears: 'long', eyes: 1 }); }
     b.addEventListener('click', () => { charId = c.id; localStorage.setItem('gobz:char', c.id); renderChars(); });
     return b;
   }));
