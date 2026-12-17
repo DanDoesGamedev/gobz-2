@@ -44,9 +44,17 @@
     #treeBody section.wide { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
     #treeBody h3 { margin: 0; color: #22d3ee; font-size: 1rem; grid-column: 1 / -1; } #treeBody h3 em { color: #facc15; font-style: normal; float: right; }
     .node { border: 1px solid #ffffff33; border-radius: 6px; padding: 6px 8px; font-size: .85rem; } .node small { display: block; opacity: .75; }
-    .node.owned { border-color: #facc15; background: #facc1522; } .node.open { border-color: #22d3ee; } .node.locked, .node.full { opacity: .4; }
+    .node.owned { border-color: #facc15; background: #facc1522; } .node.open { border-color: #22d3ee; } .node.locked { opacity: .4; }
     .kids { margin-left: 14px; padding-left: 8px; border-left: 2px solid #ffffff33; display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
-    .tag { color: #22d3ee; text-transform: capitalize; }
+    .slot { font-size: .68rem; letter-spacing: .12em; font-weight: 700; padding: 1px 6px; border-radius: 3px; border: 1px solid currentColor; vertical-align: middle; opacity: 1 !important; }
+    .slot.weapon { color: #fb923c; } .slot.body { color: #4ade80; } .slot.defense { color: #60a5fa; } .slot.active { color: #c084fc; } .slot.passive { color: #94a3b8; }
+    .up { color: #22d3ee; font-size: .8rem; }
+    .warn { display: flex; align-items: center; gap: 6px; margin-top: 6px; color: #ff3b30; font-family: ui-monospace, 'Courier New', monospace; font-weight: 700; font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; text-shadow: 0 0 6px #ff3b3088; }
+    .warn svg { width: 20px; height: 20px; flex: none; filter: drop-shadow(0 0 4px #ff3b30aa); }
+    button.perk.replace { border-color: #ff3b30; background: #ff3b3010; }
+    @media (prefers-reduced-motion: no-preference) { .warn svg { animation: warnblink 1.2s steps(2, end) infinite; } @keyframes warnblink { 50% { opacity: .35; } } }
+    .node.replace { border-color: #ff3b3088; opacity: .7; }
+    .node.offline { border-style: dashed; border-color: #ff3b3088; opacity: .55; }
     #perkPick { z-index: 8; }
     #xp { position: fixed; left: 0; right: 0; top: 0; height: 5px; background: #ffffff1a; }
     #xpFill { display: block; height: 100%; width: 0; background: #22d3ee; }

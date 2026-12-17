@@ -1,6 +1,6 @@
 // Entry point. Content lives in data/*.json, logic in js/.
 import { createWorld } from './js/world.js';
-import { DIRS, OPPOSITE, canGo } from './js/maze.js';
+import { DIRS, DIRS8, OPPOSITE, PARTS, canGo, faceVec, cardinal } from './js/maze.js';
 import { createAudio } from './js/audio.js';
 import { drawEnemy, drawBodyFx, drawGoblin, bodyParticle } from './js/sprites.js';
 import { makeActor, actorPos, advance, reverse, playerChooser, enemyChooser } from './js/actors.js';
@@ -57,25 +57,28 @@ const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const $ = id => document.getElementById(id);
 
-const game = { screen: 'title', world: null, player: null, input: { want: null, held: [] }, dashing: false, dashT: 0, dashCd: 0, shootCd: 0, blastCd: 0, hopCd: 0, shield: false, shieldT: 0, fireHeld: false, dashHeld: false, blastHeld: false, score: 0, depth: 0, seed: 0, level: 1, xp: 0, pips: 0, rerolls: 0, perks: [], pending: 0, offer: [], hp: 0, invuln: 0, time: 0, mutator: null, pickups: [], power: 0, shots: [], mines: [], rings: [], enemies: [], parts: [], shake: 0, lit: {}, amb: [], kills: 0, best: Number(localStorage.getItem('gobz:best')) || 0, cam: { x: 0, y: 0 } };
+const game = { screen: 'title', world: null, player: null, input: { want: null, held: [] }, dashing: false, dashT: 0, dashCd: 0, shootCd: 0, blastCd: 0, hopCd: 0, jumpT: 0, jumpCd: 0, bounceLeft: 0, bounceStacks: 0, bounceAnim: 0, pauseT: 0, tileCount: 0, trail: [], swings: [], shield: false, shieldT: 0, fireHeld: false, dashHeld: false, blastHeld: false, score: 0, depth: 0, seed: 0, level: 1, xp: 0, pips: 0, rerolls: 0, perks: [], pending: 0, offer: [], hp: 0, invuln: 0, time: 0, mutator: null, pickups: [], power: 0, shots: [], mines: [], rings: [], enemies: [], parts: [], shake: 0, lit: {}, amb: [], kills: 0, best: Number(localStorage.getItem('gobz:best')) || 0, cam: { x: 0, y: 0 } };
 window.gobz = game; // for tests
 
+const playerInfo = () => ({ x: game.player.x, y: game.player.y, dir: game.player.dir, power: game.power, sightMul: Math.max(0.1, 1 - stat('stealth')) }); // stealth shrinks how far enemies see you
 function newRun() {
   const param = Number(new URLSearchParams(location.search).get('seed'));
   game.seed = param || (Math.random() * 2 ** 31) | 0;
   game.world = createWorld({ rooms, biomes, tunables, seed: game.seed });
   game.player = makeActor({ x: 3, y: 3 }, 'right');
   game.player.moving = false;
-  game.input.want = null; game.input.held = []; game.hopCd = 0;
+  game.input.want = null; game.input.held = []; Object.assign(game, { hopCd: 0, jumpT: 0, jumpCd: 0, bounceLeft: 0, bounceStacks: 0, bounceAnim: 0, pauseT: 0, tileCount: 0, trail: [], swings: [] });
   const ch = character();
   Object.assign(game, { char: ch, score: 0, depth: 0, dashing: false, dashT: 0, dashCd: 0, shootCd: 0, blastCd: 0, shieldT: 0, level: 1, xp: 0, pips: 0, rerolls: tunables.rerolls, perks: ch.start.map(id => perkById[id]), pending: 0, offer: [] });
   game.shield = stat('shieldOn') > 0; hudKey = ''; $('treeView').hidden = true;
-  Object.assign(game, { hp: stat('maxHp'), mutator: null, invuln: 0, pickups: [], power: 0, shots: [], mines: [], rings: [], enemies: [], parts: [], shake: 0, kills: 0 });
+  refreshActive(); Object.assign(game, { hp: stat('maxHp'), mutator: null, invuln: 0, pickups: [], power: 0, shots: [], mines: [], rings: [], enemies: [], parts: [], shake: 0, kills: 0 });
   game.lit = {}; game.amb = [];
   game.world.onLoad = spawnEnemies;
   game.world.onUnload = c => { game.enemies = game.enemies.filter(e => e.chunk !== c.cx + ',' + c.cy); };
-  game.world.around(3, 3, tunables.loadRadius, tunables.keepRadius);
-  game.cam = { x: 3, y: 3 };
+  game.player.pause = false;
+  if (stat('wallHug') > 0) snapToWall();
+  game.world.around(game.player.x, game.player.y, tunables.loadRadius, tunables.keepRadius);
+  game.cam = { x: game.player.x, y: game.player.y };
 }
 
 // --- biome look: muting, animated colour grade and ambient particles ------------------
@@ -155,7 +158,7 @@ function spawnEnemies(c) {
     e.hitCd = 0;
     e.chunk = c.cx + ',' + c.cy;
     e.speed = row.speed * Math.min(tunables.enemyRingSpeedMax, 1 + tunables.enemyRingSpeed * c.ring) * (e.body?.speedMul || 1);
-    e.choose = enemyChooser(game.world, () => (game.mutator?.behaviour ? { ...row, behaviour: game.mutator.behaviour, sight: game.mutator.sight ?? row.sight } : row), () => ({ x: game.player.x, y: game.player.y, dir: game.player.dir, power: game.power }));
+    e.choose = enemyChooser(game.world, () => (game.mutator?.behaviour ? { ...row, behaviour: game.mutator.behaviour, sight: game.mutator.sight ?? row.sight } : row), playerInfo);
     game.enemies.push(e);
   }
 }
@@ -196,10 +199,52 @@ function endDash(q) {
   if (stat('dashShock') > 0) { ring(q.x, q.y, tunables.shockRadius); audio.sfx('hit'); for (const e of [...game.enemies]) if (Math.hypot(e.x - q.x, e.y - q.y) <= tunables.shockRadius) damageEnemy(e, stat('dashShock')); }
   if (stat('dashVolley') > 0) for (let k = 0; k < 4; k++) fireShot(q.x, q.y, k * Math.PI / 2, stat('shootDamage'));
 }
+// Facing-based protection: is the enemy inside a cone (half-angle `deg`) in front of the player?
+function inFront(e, deg) {
+  const [fx, fy] = faceVec(game.player.dir), ep = actorPos(e), pp = actorPos(game.player), dx = ep.x - pp.x, dy = ep.y - pp.y, d = Math.hypot(dx, dy) || 1;
+  return (fx * dx + fy * dy) / d >= Math.cos(deg * Math.PI / 180);
+}
+// Anything that stops a hit from an enemy before it costs a heart. Returns true if the hit is prevented.
+function blockHit(e) {
+  if (game.jumpT > 0) return true;
+  if (stat('shellOn') > 0 && !inFront(e, tunables.shellArc)) return true; // Shell: only the way you face hurts
+  if (stat('guardOn') > 0 && inFront(e, stat('guardArc'))) { // Shield weapon
+    if (stat('guardBash') > 0 && e.hitCd <= 0) { e.hitCd = tunables.hitCooldown; damageEnemy(e, stat('guardBash')); }
+    audio.sfx('hit'); return true;
+  }
+  if (stat('hopperOn') > 0 && game.jumpCd <= 0) { // Hopper: leap over it
+    game.jumpT = tunables.jumpTime; game.jumpCd = tunables.hopperCd; game.invuln = Math.max(game.invuln, tunables.jumpTime); audio.sfx('dash'); burst(game.player.x, game.player.y, '#e5e7eb', 8); return true;
+  }
+  return absorbHit();
+}
+function swing(pp) { // Sword: high damage along up to swordLen tiles straight ahead, stopped by walls
+  const [fx, fy] = faceVec(game.player.dir); let len = 0;
+  while (len < stat('swordLen') && !game.world.isWall(Math.round(pp.x + fx * (len + 0.5)), Math.round(pp.y + fy * (len + 0.5)))) len += 0.5;
+  for (const e of [...game.enemies]) {
+    const ep = actorPos(e), dx = ep.x - pp.x, dy = ep.y - pp.y, along = dx * fx + dy * fy, side = Math.abs(dx * fy - dy * fx);
+    if (along >= -0.2 && along <= len + 0.3 && side <= 0.6) damageEnemy(e, stat('swordDamage'));
+  }
+  game.swings.push({ x: pp.x, y: pp.y, fx, fy, len, life: 0.22 });
+  game.shootCd = stat('swordCd'); game.fireTap = false; audio.sfx('dash'); game.shake = Math.max(game.shake, 0.06);
+}
+function updateLance(dt, pp) { // Lance: a spear one tile ahead; hits scale with how fast you are going
+  for (const e of game.enemies) e.lanceCd = Math.max(0, (e.lanceCd || 0) - dt);
+  if (stat('lanceOn') <= 0 || game.curSpeed <= 0) return;
+  const [fx, fy] = faceVec(game.player.dir), len = stat('lanceLen'), dmg = stat('lanceDamage') * game.curSpeed / tunables.playerSpeed;
+  for (const e of [...game.enemies]) {
+    if (e.lanceCd > 0) continue;
+    const ep = actorPos(e), dx = ep.x - pp.x, dy = ep.y - pp.y, along = dx * fx + dy * fy, side = Math.abs(dx * fy - dy * fx);
+    if (along >= 0 && along <= len + 0.3 && side <= 0.5) { e.lanceCd = tunables.hitCooldown; damageEnemy(e, dmg); game.shake = Math.max(game.shake, 0.05); }
+  }
+}
 function startBlast(pp) { // Active ability: ring that damages nearby enemies
   if (stat('blastOn') <= 0 || game.blastCd > 0 || game.screen !== 'play') return;
   game.blastCd = stat('blastCd'); ring(pp.x, pp.y, tunables.shockRadius); audio.sfx('hit'); game.shake = 0.15;
   for (const e of [...game.enemies]) if (Math.hypot(e.x - pp.x, e.y - pp.y) <= tunables.shockRadius) damageEnemy(e, stat('blastDamage'));
+}
+function hurtPlayer(n = 1) { // returns true if that was fatal
+  game.hp -= n; game.invuln = stat('invuln'); game.shake = 0.25; audio.sfx('hit'); hud();
+  return game.hp <= 0;
 }
 function absorbHit() { // Defensive ability: Shield eats one hit
   if (!game.shield) return false;
@@ -211,12 +256,17 @@ function updateWeapons(dt, pp) {
   if (game.blastHeld || game.blastTap) startBlast(pp);
   game.blastTap = false;
   if (stat('shieldOn') > 0 && !game.shield && (game.shieldT -= dt) <= 0) { game.shield = true; audio.sfx('pick'); }
+  updateLance(dt, pp);
+  if (stat('swordOn') > 0 && game.shootCd <= 0 && (game.fireHeld || game.fireTap)) swing(pp);
   if (stat('shootOn') > 0 && game.shootCd <= 0) {
     let best = null, bd = tunables.autoRange;
     if (stat('autofire') > 0) for (const e of game.enemies) { const d = Math.hypot(e.x - pp.x, e.y - pp.y); if (d < bd) { bd = d; best = e; } }
     if (best) shoot(pp, Math.atan2(best.y - pp.y, best.x - pp.x));
-    else if (game.fireHeld || game.fireTap) { const d = DIRS[game.player.dir]; shoot(pp, Math.atan2(d[1], d[0])); }
+    else if (game.fireHeld || game.fireTap) { const d = faceVec(game.player.dir); shoot(pp, Math.atan2(d[1], d[0])); }
   }
+  game.fireTap = false;
+  for (const sw of game.swings) sw.life -= dt;
+  game.swings = game.swings.filter(sw => sw.life > 0);
   if (game.dashHeld) startDash();
   for (let i = game.shots.length - 1; i >= 0; i--) {
     const s = game.shots[i];
@@ -250,19 +300,19 @@ function killEnemy(i, ep) {
   if (e.body?.id === 'splitter') for (const dir of ['left', 'right']) {
     const m = makeActor({ x: e.x, y: e.y }, dir);
     Object.assign(m, { row: { ...enemyById.slime, name: 'Mini Slime', hp: 1 }, hp: 1, hitCd: 0.6, chunk: e.chunk, home: e.home, speed: 5.2, mini: true });
-    m.choose = enemyChooser(game.world, m.row, () => ({ x: game.player.x, y: game.player.y, dir: game.player.dir, power: game.power }));
+    m.choose = enemyChooser(game.world, m.row, playerInfo);
     game.enemies.push(m);
   }
-  burst(ep.x, ep.y, e.row.color, 16);
+  burst(ep.x, ep.y, e.row.color, 34, true); ring(ep.x, ep.y, 1.1); game.shake = Math.max(game.shake, 0.08);
   const rf = stat('killRefund'); game.dashCd -= rf; game.shootCd -= rf; game.blastCd -= rf;
   game.kills++; game.score += tunables.killScore; game.xp += tunables.killXp;
   hud();
 }
 
-function burst(x, y, color, n) {
+function burst(x, y, color, n, big = false) { // shards that fly out, spin down and shrink; `big` adds a bright core
   for (let i = 0; i < n; i++) {
-    const a = Math.random() * 6.28, v = 2 + Math.random() * 4;
-    game.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.5, color });
+    const a = Math.random() * 6.28, v = (big ? 3 : 2) + Math.random() * (big ? 7 : 4), life = 0.4 + Math.random() * (big ? 0.6 : 0.3);
+    game.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life, max: life, size: 2 + Math.random() * (big ? 6 : 3), color: big && i % 4 === 0 ? '#ffffff' : color });
   }
 }
 
@@ -298,12 +348,23 @@ $('btnAgain').addEventListener('click', play);
 // A stat is its tunable with every active perk's add/mul applied (add first, then mul).
 function stat(name) {
   let v = tunables[name] ?? 0;
-  for (const p of game.perks) v += p.mods[name]?.add || 0;
-  for (const p of game.perks) v *= p.mods[name]?.mul ?? 1;
+  const list = game.act || game.perks;
+  for (const p of list) v += p.mods[name]?.add || 0;
+  for (const p of list) v *= p.mods[name]?.mul ?? 1;
   return v;
 }
+game.stat = stat; game.perkById = perkById; game.pickPerk = p => pickPerk(p); // for tests
 const xpNeeded = level => (tunables.xpBase + tunables.xpGrowth * (level - 1)) * (game.mutator?.xpNeedMul || 1);
 
+function snapToWall() { // Gecko: hop to the nearest tile that touches a wall
+  const w = game.world, p = game.player, touches = (x, y) => w.isWall(x + 1, y) || w.isWall(x - 1, y) || w.isWall(x, y + 1) || w.isWall(x, y - 1);
+  const seen = new Set([p.x + ',' + p.y]), q = [[p.x, p.y]];
+  while (q.length && seen.size < 600) {
+    const [x, y] = q.shift();
+    if (touches(x, y)) { if (x !== p.x || y !== p.y || p.t) { burst(p.x, p.y, '#2dd4bf', 10); p.x = x; p.y = y; p.t = 0; burst(x, y, '#2dd4bf', 10); audio.sfx('dash'); } return; }
+    for (const d of Object.values(DIRS)) { const nx = x + d[0], ny = y + d[1], k = nx + ',' + ny; if (!seen.has(k) && !w.isWall(nx, ny)) { seen.add(k); q.push([nx, ny]); } }
+  }
+}
 function gainPip() {
   game.score += tunables.pipScore;
   game.pips++;
@@ -317,19 +378,32 @@ function gainPip() {
   while (game.xp >= xpNeeded(game.level)) { game.xp -= xpNeeded(game.level); game.level++; game.pending++; }
 }
 
-const SLOTS = [['movement', 'Movement'], ['weapon', 'Weapon'], ['body', 'Body'], ['defense', 'Defence'], ['active', 'Active']];
+const SLOTS = [['body', 'Body'], ['weapon', 'Weapon'], ['defense', 'Defence'], ['active', 'Active']];
+const SLOT_LABEL = { body: 'BODY', weapon: 'WEAPON', defense: 'DEFENCE', active: 'ACTIVE', passive: 'PASSIVE' };
 const owned = id => game.perks.some(p => p.id === id);
 const rootOf = slot => game.perks.find(p => p.slot === slot && !p.requires);
-// A slot holds one root perk; its children (requires) are upgrades. Passives are unlimited.
+// An upgrade only works while its whole parent chain is owned; otherwise it is offline (kept, not lost).
+const isActive = p => !p.requires || (() => { const par = game.perks.find(q => q.id === p.requires); return !!par && isActive(par); })();
+function refreshActive() { game.act = game.perks.filter(isActive); }
+const chainOf = root => { const ids = new Set([root.id]); for (let grew = true; grew;) { grew = false; for (const q of game.perks) if (q.requires && ids.has(q.requires) && !ids.has(q.id)) { ids.add(q.id); grew = true; } } return ids; };
+// A typed slot holds one root perk; its children (requires) are upgrades. Picking another root swaps the root and the old
+// upgrades go offline until you take that root again. Passives are unlimited.
 function perkState(p) {
-  if (owned(p.id)) return 'owned';
+  if (owned(p.id)) return isActive(p) ? 'owned' : 'offline';
+  if (p.requires) { const par = game.perks.find(q => q.id === p.requires); return par && isActive(par) ? 'open' : 'locked'; }
   if (p.slot === 'passive') return 'open';
-  if (p.requires) return owned(p.requires) ? 'open' : 'locked';
-  return rootOf(p.slot) ? 'full' : 'open';
+  return rootOf(p.slot) ? 'replace' : 'open';
 }
 function eligible() {
-  const rows = perkRows.filter(p => perkState(p) === 'open');
-  return rows.length ? rows : perkRows.filter(p => p.slot === 'passive' && !owned(p.id));
+  const rows = perkRows.filter(p => p.offer !== false && ['open', 'replace'].includes(perkState(p)));
+  return rows.length ? rows : perkRows.filter(p => p.slot === 'passive' && p.offer !== false && !owned(p.id));
+}
+const WARN_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 1.5 21h21z" fill="#3b0a0a" stroke="#ff3b30" stroke-width="2" stroke-linejoin="round"/><path d="M12 9v6" stroke="#ff3b30" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="18" r="1.4" fill="#ff3b30"/></svg>';
+function replaceWarning(p) { // markup saying what picking this root perk throws away
+  const root = !p.requires && p.slot !== 'passive' && rootOf(p.slot);
+  if (!root) return '';
+  const lost = chainOf(root).size - 1;
+  return `<span class="warn">${WARN_SVG}<span>Replaces ${root.name}${lost ? ` · ${lost} upgrade${lost > 1 ? 's' : ''} go offline` : ''}</span></span>`;
 }
 function rollOffer() {
   game.offer = eligible().sort(() => Math.random() - 0.5).slice(0, 3);
@@ -338,7 +412,9 @@ function rollOffer() {
     const b = document.createElement('button');
     b.className = 'perk';
     b.dataset.perk = p.id;
-    b.innerHTML = `<b>${p.icon} ${p.name}</b> <small class="tag">${p.slot}${p.requires ? ' · ' + perkById[p.requires].name + ' upgrade' : ''}</small><br><small>${p.text}</small>`;
+    const warn = replaceWarning(p);
+    if (warn) b.classList.add('replace');
+    b.innerHTML = `<b>${p.icon} ${p.name}</b> <small class="slot ${p.slot}">${SLOT_LABEL[p.slot]}</small>${p.requires ? ` <small class="up">${perkById[p.requires].name} upgrade</small>` : ''}<br><small>${p.text}</small>${warn}`;
     b.addEventListener('click', () => pickPerk(p));
     return b;
   }));
@@ -354,9 +430,14 @@ function openPerks() {
 }
 function pickPerk(p) {
   audio.sfx('pick');
-  game.perks.push(p); discover('perk:' + p.id, p.name);
-  if (p.mods.maxHp) game.hp += p.mods.maxHp.add || 0;
-  if (p.mods.shieldOn) game.shield = true;
+  const oldMax = stat('maxHp');
+  if (!p.requires && p.slot !== 'passive') { const root = rootOf(p.slot); if (root) game.perks = game.perks.filter(q => q !== root); } // its upgrades stay, offline
+  game.perks.push(p); discover('perk:' + p.id, p.name); refreshActive();
+  if (p.id === 'gecko') snapToWall();
+  const newMax = stat('maxHp');
+  if (newMax !== oldMax) game.hp = Math.max(1, Math.min(newMax, Math.round(game.hp * newMax / oldMax)));
+  if (stat('shieldOn') > 0 ? p.mods.shieldOn : true) game.shield = stat('shieldOn') > 0;
+  Object.assign(game, { bounceLeft: 0, bounceStacks: 0 }); game.player.pause = false;
   game.pending--;
   $('perkPick').hidden = true;
   if (game.pending > 0) return openPerks();
@@ -365,7 +446,7 @@ function pickPerk(p) {
 }
 // Tree screen: every perk by slot; owned / available / locked. Browse only; level-ups still offer 3 random available nodes.
 function renderTree() {
-  const node = p => { const st = perkState(p); return `<div class="node ${st}" title="${p.text}"><b>${p.icon} ${p.name}</b><small>${st === 'locked' ? 'needs ' + perkById[p.requires].name : st === 'full' ? 'slot full' : p.text}</small></div>`; };
+  const node = p => { const st = perkState(p); return `<div class="node ${st}" title="${p.text}"><b>${p.icon} ${p.name}</b><small>${st === 'locked' || st === 'offline' ? (st === 'offline' ? 'offline: ' : '') + 'needs ' + perkById[p.requires].name : st === 'replace' ? 'replaces ' + rootOf(p.slot).name : p.text}</small></div>`; };
   const col = (title, rows, cls = '') => `<section class="${cls}"><h3>${title}</h3>${rows.join('')}</section>`;
   const html = SLOTS.map(([slot, name]) => {
     const roots = perkRows.filter(p => p.slot === slot && !p.requires);
@@ -389,16 +470,18 @@ $('btnReroll').addEventListener('click', () => { if (game.rerolls > 0) { game.re
 let hudKey = '';
 function hud() {
   const b0 = game.world && game.world.biomeAtTile(game.player.x, game.player.y);
-  const key = [game.level, Math.round(game.xp * 10), game.score, game.depth, game.perks.length, b0 && b0.id, game.hp, game.mutator && game.mutator.id].join('|');
+  const key = [game.level, Math.round(game.xp * 10), game.score, game.depth, game.perks.map(p => p.id).join(), b0 && b0.id, game.hp, game.mutator && game.mutator.id].join('|');
   if (key === hudKey) return;
   hudKey = key;
-  for (const [id, st] of [['btnShoot', 'shootOn'], ['btnDash', 'dashOn'], ['btnBlast', 'blastOn']]) $(id).hidden = stat(st) <= 0;
+  for (const [id, st] of [['btnDash', 'dashOn'], ['btnBlast', 'blastOn']]) $(id).hidden = stat(st) <= 0;
+  $('btnShoot').hidden = stat('shootOn') <= 0 && stat('swordOn') <= 0; $('btnShoot').textContent = stat('swordOn') > 0 ? '🗡️' : '●';
   $('hopInd').hidden = stat('hopOn') <= 0;
   $('level').textContent = game.level;
   $('xpFill').style.width = Math.min(100, (game.xp / xpNeeded(game.level)) * 100) + '%';
-  $('perkIcons').textContent = game.perks.map(p => p.icon).join('');
+  $('perkIcons').textContent = (game.act || game.perks).map(p => p.icon).join('');
   $('score').textContent = game.score;
-  $('hp').textContent = '♥'.repeat(game.hp) + '♡'.repeat(Math.max(0, stat('maxHp') - game.hp));
+  const maxHp = stat('maxHp');
+  $('hp').textContent = maxHp > 6 ? `♥ ${Math.max(0, game.hp)}/${maxHp}` : '♥'.repeat(Math.max(0, game.hp)) + '♡'.repeat(Math.max(0, maxHp - game.hp));
   $('depth').textContent = game.depth;
   const b = game.world && game.world.biomeAtTile(game.player.x, game.player.y);
   $('biome').textContent = b ? b.name + (game.mutator ? ' · ' + game.mutator.name : '') : '';
@@ -407,10 +490,19 @@ function hud() {
 // --- input: keyboard + touch swipe -------------------------------------------------
 const KEYS = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
 const SHOOT_KEYS = ['Space', 'KeyJ'], DASH_KEYS = ['ShiftLeft', 'ShiftRight', 'KeyK'], BLAST_KEYS = ['KeyE', 'KeyL'];
+function heldWant() { // Strategist: two held perpendicular keys make a diagonal
+  const h = game.input.held;
+  if (stat('diag') > 0 && h.length >= 2) {
+    const a = h[h.length - 1], b = h[h.length - 2], v = [a, b].find(d => d === 'up' || d === 'down'), z = [a, b].find(d => d === 'left' || d === 'right');
+    if (v && z) return (v === 'up' ? 'u' : 'd') + (z === 'left' ? 'l' : 'r');
+  }
+  return h[h.length - 1] || null;
+}
 function steer(dir) {
+  if (dir !== game.input.want) game.bounceStacks = 0; // Bouncy: changing direction resets the boost
   game.input.want = dir;
   const p = game.player;
-  if (!p || game.screen !== 'play' || p.t <= 0) return;
+  if (!p || game.screen !== 'play' || p.t <= 0 || stat('sticky') > 0) return; // Sprinter commits: no mid-tile turns
   if (dir === OPPOSITE[p.dir]) reverse(p);
   // Corner forgiveness: pressed a turn just after passing the junction? Snap back to it and turn.
   else if (dir !== p.dir && p.t <= tunables.cornerSlack && canGo(game.world, p.x, p.y, dir)) { p.t = 0; p.dir = dir; }
@@ -418,7 +510,7 @@ function steer(dir) {
 addEventListener('keydown', e => {
   if (KEYS[e.code]) {
     const h = game.input.held; if (!h.includes(KEYS[e.code])) h.push(KEYS[e.code]);
-    steer(KEYS[e.code]); e.preventDefault();
+    steer(heldWant()); e.preventDefault();
   }
   if (SHOOT_KEYS.includes(e.code)) { game.fireHeld = game.fireTap = true; e.preventDefault(); }
   if (DASH_KEYS.includes(e.code)) { game.dashHeld = true; startDash(); e.preventDefault(); }
@@ -427,7 +519,7 @@ addEventListener('keydown', e => {
   if ((e.code === 'Enter' || e.code === 'Space') && game.screen === 'title') play();
 });
 addEventListener('keyup', e => {
-  if (KEYS[e.code]) { const h = game.input.held; game.input.held = h.filter(d => d !== KEYS[e.code]); game.input.want = game.input.held[game.input.held.length - 1] || null; }
+  if (KEYS[e.code]) { const h = game.input.held; game.input.held = h.filter(d => d !== KEYS[e.code]); game.input.want = heldWant(); }
   if (SHOOT_KEYS.includes(e.code)) game.fireHeld = false;
   if (DASH_KEYS.includes(e.code)) game.dashHeld = false;
   if (BLAST_KEYS.includes(e.code)) game.blastHeld = false;
@@ -441,6 +533,14 @@ let dpadId = null, dpadDir = null;
 function dpadMove(e) {
   const r = dpad.getBoundingClientRect(), dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
   if (Math.hypot(dx, dy) < r.width * tunables.dpadDead) return;
+  if (stat('diag') > 0) { // 8-way pad: 45-degree sectors, keep the current one until the thumb is 30 degrees past its centre
+    const SECT = ['right', 'dr', 'down', 'dl', 'left', 'ul', 'up', 'ur'], ang = Math.atan2(dy, dx) * 180 / Math.PI;
+    const cur = SECT.indexOf(dpadDir), off = cur < 0 ? 999 : Math.abs(((ang - cur * 45 + 540) % 360) - 180);
+    if (off <= 30) return;
+    const dir8 = SECT[((Math.round(ang / 45) % 8) + 8) % 8];
+    if (dir8 !== dpadDir) { dpadDir = dir8; dpad.dataset.dir = dir8; steer(dir8); }
+    return;
+  }
   let horiz = dpadDir ? dpadDir === 'left' || dpadDir === 'right' : Math.abs(dx) >= Math.abs(dy);
   const main = horiz ? Math.abs(dx) : Math.abs(dy), side = horiz ? Math.abs(dy) : Math.abs(dx);
   if (dpadDir && side > main * tunables.dpadSwitch) horiz = !horiz;
@@ -474,13 +574,30 @@ function update(dt) {
   game.dashing = game.dashT > 0;
   if (wasDashing && !game.dashing) endDash(actorPos(player));
   const here = world.trapAt(Math.round(actorPos(player).x), Math.round(actorPos(player).y));
-  const speed = stat('playerSpeed') * (1 + Math.min(game.player.straight, 8) * 0.04 * stat('momentum')) * (game.dashing ? stat('dashMult') : 1) * (game.mutator?.speedMul || 1) * (here?.type === 'goo' ? tunables.gooSlow : 1);
+  const speed = stat('playerSpeed') * (1 + Math.min(game.player.straight, 8) * 0.04 * stat('momentum')) * (1 + tunables.bounceBoost * game.bounceStacks) * (DIRS[player.dir] ? 1 : Math.SQRT1_2) * (stat('jitter') > 0 ? 0.7 + Math.random() * 0.6 : 1) * (game.dashing ? stat('dashMult') : 1) * (game.mutator?.speedMul || 1) * (here?.type === 'goo' ? tunables.gooSlow : 1);
   const chooser = playerChooser(world, game.input, {
     dashing: () => game.dashing, autorun: () => stat('autorun') > 0,
+    can: (x, y, d) => {
+      if (!canGo(world, x, y, d)) return false;
+      if (stat('wallHug') <= 0) return true; // Gecko: once touching a wall, only step onto tiles that touch one
+      const touches = (tx, ty) => world.isWall(tx + 1, ty) || world.isWall(tx - 1, ty) || world.isWall(tx, ty + 1) || world.isWall(tx, ty - 1);
+      return !touches(x, y) || touches(x + DIRS8[d][0], y + DIRS8[d][1]);
+    },
+    bouncing: () => game.bounceLeft > 0,
+    bounce: a => { // Bouncy: run into a wall while holding a direction and rebound
+      if (stat('bounceOn') <= 0) return null;
+      const back = OPPOSITE[a.dir]; if (!canGo(world, a.x, a.y, back)) return null;
+      game.bounceStacks = Math.min(tunables.bounceMax, game.bounceStacks + 1); game.bounceLeft = tunables.bounceTiles; game.bounceAnim = 0.4;
+      audio.sfx('dash'); burst(a.x, a.y, '#fb923c', 10); return back;
+    },
     hop: () => { if (stat('hopOn') <= 0 || game.hopCd > 0) return false; game.hopCd = stat('hopCd'); audio.sfx('dash'); burst(player.x, player.y, '#a8a29e', 8); return true; },
   });
-  game.hopCd -= dt;
-  advance(player, speed * dt, chooser, p => {
+  game.hopCd -= dt; game.jumpT = Math.max(0, game.jumpT - dt); game.jumpCd -= dt; game.bounceAnim = Math.max(0, game.bounceAnim - dt);
+  if (player.pause) { game.pauseT -= dt; if (game.pauseT <= 0) player.pause = false; }
+  if (!player.pause) advance(player, speed * dt, chooser, p => {
+    game.tileCount++;
+    if (game.bounceLeft > 0) game.bounceLeft--;
+    if (stat('sprintPause') > 0 && game.tileCount % tunables.sprintEvery === 0) { p.pause = true; game.pauseT = tunables.sprintStopTime; } // Sprinter stops every 4th tile
     if (game.dashing && stat('dashMines') > 0) game.mines.push({ x: p.x, y: p.y });
     if (world.takePip(p.x, p.y)) gainPip();
     const ring = world.ringAtTile(p.x, p.y);
@@ -489,7 +606,16 @@ function update(dt) {
     audio.setMusic(world.biomeAtTile(p.x, p.y).music);
     hud();
   });
-  const pp = actorPos(player), d = DIRS[player.dir];
+  const pp = actorPos(player), d = faceVec(player.dir);
+  game.curSpeed = player.moving && !player.pause ? speed : 0;
+  if (stat('snakeOn') > 0) { // Snake: a tail of recent positions; touching it hurts
+    const last = game.trail[0];
+    if (!last || Math.hypot(last.x - pp.x, last.y - pp.y) >= tunables.snakeSegGap) game.trail.unshift({ x: pp.x, y: pp.y });
+    game.trail.length = Math.min(game.trail.length, Math.min(tunables.snakeMax, tunables.snakeBase + Math.floor(game.pips / tunables.snakePerPips)));
+    if (game.invuln <= 0 && game.jumpT <= 0) for (let i = tunables.snakeSkip; i < game.trail.length; i++) {
+      if (Math.hypot(game.trail[i].x - pp.x, game.trail[i].y - pp.y) < 0.4) { if (!absorbHit() && hurtPlayer()) return gameOver(); break; }
+    }
+  } else game.trail.length = 0;
   const mag = stat('magnet');
   if (mag > 0) {
     const r = Math.ceil(mag), tx = Math.round(pp.x), ty = Math.round(pp.y);
@@ -513,7 +639,8 @@ function update(dt) {
         else e.blinkT = 0.3;
       }
     }
-    advance(e, sp * tunables.enemySpeedMul * (game.mutator?.speedMul || 1) * dt, e.choose);
+    e.curSp = sp * tunables.enemySpeedMul * (game.mutator?.speedMul || 1);
+    advance(e, e.curSp * dt, e.choose);
     if (e.body && e.onScreen > 0 && Math.random() < dt * 6) { const q = actorPos(e); game.parts.push({ x: q.x + (Math.random() - 0.5) * 0.6, y: q.y + (Math.random() - 0.5) * 0.6, vx: (Math.random() - 0.5), vy: (Math.random() - 0.5) - 0.5, life: 0.5, color: bodyParticle[e.body.id] }); }
   }
   game.power = Math.max(0, game.power - dt);
@@ -541,6 +668,10 @@ function update(dt) {
     const e = game.enemies[i], ep = actorPos(e);
     e.hitCd = Math.max(0, e.hitCd - dt);
     if (Math.hypot(ep.x - pp.x, ep.y - pp.y) >= tunables.hitRadius + (game.dashing ? stat('dashReach') : 0)) continue;
+    if (stat('spikyOn') > 0 && e.hitCd <= 0 && game.power <= 0) { // Spiky: touching hurts them
+      e.hitCd = tunables.hitCooldown; e.hp -= tunables.spikeDamage; burst(ep.x, ep.y, e.row.color, 6); audio.sfx('kill');
+      if (e.hp <= 0) { killEnemy(i, ep); continue; }
+    }
     if (game.power > 0) { killEnemy(i, ep); audio.sfx('kill'); } // powered up: eat them
     else if (game.dashing) { // dashing is the attack: it damages, you take nothing
       if (e.hitCd > 0) continue;
@@ -549,20 +680,19 @@ function update(dt) {
       if (e.body?.thorns && game.invuln <= 0 && !absorbHit()) { game.hp -= e.body.thorns; game.invuln = stat('invuln'); game.shake = 0.25; audio.sfx('hit'); if (game.hp <= 0) { hud(); return gameOver(); } hud(); }
       if (e.hp <= 0) killEnemy(i, ep);
     } else if (game.invuln <= 0) { // otherwise contact hurts and the enemy survives
-      if (absorbHit()) continue;
-      game.hp--; game.invuln = stat('invuln'); game.shake = 0.25; audio.sfx('hit');
-      if (game.hp <= 0) { hud(); return gameOver(); }
-      hud();
+      if (stat('spikyOn') > 0 && game.curSpeed >= (e.curSp || 0)) continue; // Spiky: only enemies faster than you hurt
+      if (blockHit(e)) continue;
+      if (hurtPlayer()) return gameOver();
     }
   }
-  for (const q of game.parts) { q.x += q.vx * dt; q.y += q.vy * dt; q.life -= dt; }
+  for (const q of game.parts) { const dr = Math.exp(-3 * dt); q.vx *= q.max ? dr : 1; q.vy *= q.max ? dr : 1; q.x += q.vx * dt; q.y += q.vy * dt; q.life -= dt; }
   game.parts = game.parts.filter(q => q.life > 0);
   updateWeapons(dt, pp);
   updateAmbient(dt);
   game.shake = Math.max(0, game.shake - dt); game.shootFlash = Math.max(0, (game.shootFlash || 0) - dt);
   const lead = player.moving ? tunables.camLead * (game.dashing ? 1.5 : 1) : 0;
   const cdv = (v, m) => Math.max(0, Math.min(1, v / m)) * 360;
-  $('btnShoot').style.setProperty('--cd', cdv(game.shootCd, stat('shootCd')) + 'deg'); $('btnDash').style.setProperty('--cd', cdv(game.dashCd, stat('dashCd')) + 'deg'); $('btnBlast').style.setProperty('--cd', cdv(game.blastCd, stat('blastCd')) + 'deg');
+  $('btnShoot').style.setProperty('--cd', cdv(game.shootCd, stat('swordOn') > 0 ? stat('swordCd') : stat('shootCd')) + 'deg'); $('btnDash').style.setProperty('--cd', cdv(game.dashCd, stat('dashCd')) + 'deg'); $('btnBlast').style.setProperty('--cd', cdv(game.blastCd, stat('blastCd')) + 'deg');
   const hop = $('hopInd'); hop.style.setProperty('--cd', cdv(game.hopCd, stat('hopCd')) + 'deg'); hop.classList.toggle('ready', game.hopCd <= 0);
   const k = 1 - Math.exp(-tunables.camSmooth * dt);
   game.cam.x += (pp.x + d[0] * lead - game.cam.x) * k;
@@ -664,7 +794,7 @@ function draw() {
     if (e.body) drawBodyFx(ctx, e.body.id, ex, ey, r, ed, tt, e);
     ctx.globalAlpha = 1;
   }
-  for (const q of game.parts) { ctx.globalAlpha = Math.max(0, q.life * 2); ctx.fillStyle = q.color; ctx.fillRect(ox + (q.x + 0.5) * cell - 2, oy + (q.y + 0.5) * cell - 2, 4, 4); }
+  for (const q of game.parts) { const f = q.max ? Math.max(0, q.life / q.max) : Math.max(0, q.life * 2), sz = q.max ? q.size * (0.35 + 0.65 * f) : 4; ctx.globalAlpha = Math.min(1, f * 1.4); ctx.fillStyle = q.color; ctx.fillRect(ox + (q.x + 0.5) * cell - sz / 2, oy + (q.y + 0.5) * cell - sz / 2, sz, sz); }
   const t = performance.now() / 1000;
   const arrows = [];
   for (const k of game.pickups) {
@@ -679,12 +809,25 @@ function draw() {
       ctx.beginPath(); ctx.moveTo(cell * 0.5, 0); ctx.lineTo(-cell * 0.3, cell * 0.35); ctx.lineTo(-cell * 0.3, -cell * 0.35); ctx.fill(); ctx.restore(); ctx.globalAlpha = 1;
     });
   }
-  const pp = actorPos(game.player), cx = ox + (pp.x + 0.5) * cell, cy = oy + (pp.y + 0.5) * cell, d = DIRS[game.player.dir];
+  const pp = actorPos(game.player); let cx = ox + (pp.x + 0.5) * cell, cy = oy + (pp.y + 0.5) * cell; const d = faceVec(game.player.dir);
   if (game.dashing) for (let i = 1; i <= 4; i++) {
     ctx.globalAlpha = 0.35 / i; ctx.fillStyle = tunables.dashColor;
     ctx.beginPath(); ctx.arc(cx - d[0] * i * cell * 0.5, cy - d[1] * i * cell * 0.5, cell * 0.4, 0, 7); ctx.fill();
   }
+  if (game.trail.length) { // Snake tail
+    const n = game.trail.length;
+    for (let i = n - 1; i >= 0; i--) { ctx.globalAlpha = 0.9 - 0.4 * (i / n); ctx.fillStyle = game.char?.color || tunables.player; ctx.beginPath(); ctx.arc(ox + (game.trail[i].x + 0.5) * cell, oy + (game.trail[i].y + 0.5) * cell, cell * (0.3 - 0.12 * (i / n)), 0, 7); ctx.fill(); }
+  }
+  for (const sw of game.swings) { // Sword slash
+    const f = sw.life / 0.22, x0 = ox + (sw.x + 0.5) * cell, y0 = oy + (sw.y + 0.5) * cell;
+    ctx.save(); ctx.globalAlpha = f; ctx.lineCap = 'round'; ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = cell * 0.5 * f;
+    ctx.beginPath(); ctx.moveTo(x0 + sw.fx * cell * 0.4, y0 + sw.fy * cell * 0.4); ctx.lineTo(x0 + sw.fx * cell * (sw.len + 0.2), y0 + sw.fy * cell * (sw.len + 0.2)); ctx.stroke();
+    ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = cell * 0.18 * f; ctx.stroke(); ctx.restore();
+  }
+  if (game.jumpT > 0) { ctx.globalAlpha = 0.35; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(cx, cy + cell * 0.25, cell * 0.38, cell * 0.14, 0, 0, 7); ctx.fill(); }
   ctx.globalAlpha = game.invuln > 0 && Math.floor(game.invuln * 12) % 2 ? 0.35 : 1;
+  const lift = game.jumpT > 0 ? Math.sin(Math.PI * (1 - game.jumpT / tunables.jumpTime)) * cell * 0.7 : 0, jit = stat('jitter') > 0 ? cell * 0.07 : 0;
+  const cx0 = cx, cy0 = cy; cx += (Math.random() - 0.5) * jit; cy += (Math.random() - 0.5) * jit - lift;
   const body = game.dashing ? tunables.dashColor : (game.char?.color || tunables.player), tt2 = performance.now() / 1000, ang = Math.atan2(d[1], d[0]);
   halo(body, cx, cy, cell * (game.dashing ? 1.7 : 1.1));
   if (game.power > 0) { ctx.strokeStyle = '#facc15'; ctx.lineWidth = Math.max(2, cell / 10); ctx.beginPath(); ctx.arc(cx, cy, cell * 0.62, -1.57, -1.57 + 6.28 * (game.power / tunables.powerTime)); ctx.stroke(); }
@@ -701,9 +844,18 @@ function draw() {
   if (game.shield) { ctx.globalAlpha *= 0.6; ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = lw * 1.5; ctx.beginPath(); ctx.arc(0, 0, cell * 0.7, 0, 7); ctx.stroke(); ctx.globalAlpha = game.invuln > 0 && Math.floor(game.invuln * 12) % 2 ? 0.35 : 1; ctx.lineWidth = lw; }
   if (has('dashVolley')) { ctx.fillStyle = '#f472b6'; for (let k = 0; k < 4; k++) { const a = k * 1.571; ctx.fillRect(Math.cos(a) * cell * 0.45 - cell * 0.05, Math.sin(a) * cell * 0.45 - cell * 0.05, cell * 0.1, cell * 0.1); } }
   if (stat('dashMult') > tunables.dashMult || stat('dashCd') < tunables.dashCd) { ctx.fillStyle = tunables.dashColor; ctx.beginPath(); ctx.moveTo(-d[0] * cell * 0.62, -d[1] * cell * 0.62); ctx.lineTo(-d[0] * cell * 0.38 - d[1] * cell * 0.12, -d[1] * cell * 0.38 + d[0] * cell * 0.12); ctx.lineTo(-d[0] * cell * 0.38 + d[1] * cell * 0.12, -d[1] * cell * 0.38 - d[0] * cell * 0.12); ctx.fill(); }
+  if (has('lanceOn')) { ctx.save(); ctx.rotate(ang); const L = stat('lanceLen'); ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = lw * 1.3; ctx.beginPath(); ctx.moveTo(cell * 0.25, 0); ctx.lineTo(cell * (0.3 + L), 0); ctx.stroke(); ctx.fillStyle = '#fef08a'; ctx.beginPath(); ctx.moveTo(cell * (0.55 + L), 0); ctx.lineTo(cell * (0.3 + L), -cell * 0.1); ctx.lineTo(cell * (0.3 + L), cell * 0.1); ctx.fill(); ctx.restore(); }
+  if (has('guardOn')) { const half = stat('guardArc') * Math.PI / 180; ctx.strokeStyle = '#60a5fa'; ctx.lineWidth = lw * 2.4; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(0, 0, cell * 0.66, ang - half, ang + half); ctx.stroke(); ctx.lineCap = 'butt'; ctx.lineWidth = lw; }
+  if (has('swordOn')) { ctx.save(); ctx.rotate(ang + 0.9); ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = lw * 1.4; ctx.beginPath(); ctx.moveTo(cell * 0.3, 0); ctx.lineTo(cell * 0.78, 0); ctx.stroke(); ctx.strokeStyle = '#facc15'; ctx.beginPath(); ctx.moveTo(cell * 0.3, -cell * 0.09); ctx.lineTo(cell * 0.3, cell * 0.09); ctx.stroke(); ctx.restore(); }
+  if (has('shellOn')) { ctx.strokeStyle = '#b45309'; ctx.lineWidth = lw * 2.6; ctx.beginPath(); ctx.arc(0, 0, cell * 0.5, ang + 2.2, ang + 4.08); ctx.stroke(); ctx.lineWidth = lw; }
+  if (has('spikyOn')) { ctx.fillStyle = '#d6d3d1'; for (let k = 0; k < 8; k++) { const a = k * 0.785 + tt2 * 0.5; ctx.beginPath(); ctx.moveTo(Math.cos(a) * cell * 0.62, Math.sin(a) * cell * 0.62); ctx.lineTo(Math.cos(a + 0.12) * cell * 0.42, Math.sin(a + 0.12) * cell * 0.42); ctx.lineTo(Math.cos(a - 0.12) * cell * 0.42, Math.sin(a - 0.12) * cell * 0.42); ctx.fill(); } }
   ctx.restore();
   const chew = game.player.moving || game.dashing ? 0.5 + 0.5 * Math.sin(tt2 * 16) : 0, flash = Math.max(0, game.shootFlash || 0) * 6;
-  drawGoblin(ctx, cx, cy, cell * 0.42, game.player.dir, body, Math.min(1, chew * 0.7 + flash), tt2, game.char?.look);
+  const sq = game.bounceAnim > 0 ? 0.35 * Math.sin(Math.PI * game.bounceAnim / 0.4) : 0; // Bouncy: squash along the bounce
+  ctx.save(); ctx.translate(cx, cy); ctx.rotate(ang); ctx.scale(1 - sq, 1 + sq); ctx.rotate(-ang); ctx.translate(-cx, -cy);
+  drawGoblin(ctx, cx, cy, cell * 0.42, cardinal(game.player.dir), body, Math.min(1, chew * 0.7 + flash), tt2, game.char?.look);
+  ctx.restore();
+  cx = cx0; cy = cy0;
   ctx.globalAlpha = 1;
   drawLight(ox, oy, cx, cy, tt);
   for (const f of arrows) f();
@@ -739,7 +891,8 @@ function card(isKnown, portrait, title, sub, text) {
 }
 const glyph = (ch, col = '#e6ecff') => x => { x.fillStyle = col + '22'; x.beginPath(); x.arc(48, 48, 36, 0, 7); x.fill(); x.font = '44px system-ui'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = col; x.fillText(ch, 48, 52); };
 const known = k => enemyById[k] || k.startsWith('body:') || k.startsWith('mut:') || k.startsWith('perk:');
-const libTotal = () => enemyRows.length + bodyRows.length + mutRows.length + perkRows.length;
+const libPerks = perkRows.filter(p => p.offer !== false);
+const libTotal = () => enemyRows.length + bodyRows.length + mutRows.length + libPerks.length;
 function openLibrary() {
   const list = $('libList'), head = t => { const h = document.createElement('h2'); h.textContent = t; return h; };
   const grid = (...items) => { const g = document.createElement('div'); g.className = 'cards'; g.append(...items); return g; };
@@ -753,7 +906,7 @@ function openLibrary() {
     head('Mutators'),
     grid(...mutRows.map(m => card(seen.has('mut:' + m.id), glyph(m.icon || '✦', '#c084fc'), m.name, 'Random biome change', m.text))),
     head('Perks'),
-    grid(...perkRows.map(p => card(seen.has('perk:' + p.id), glyph(p.icon), p.name, p.synergy ? 'Synergy: ' + p.synergy : p.slot[0].toUpperCase() + p.slot.slice(1) + (p.requires ? ' upgrade' : ''), p.text))));
+    grid(...libPerks.map(p => card(seen.has('perk:' + p.id), glyph(p.icon), p.name, p.synergy ? 'Synergy: ' + p.synergy : p.slot[0].toUpperCase() + p.slot.slice(1) + (p.requires ? ' upgrade' : ''), p.text))));
   $('libCount').textContent = `${[...seen].filter(known).length}/${libTotal()}`;
   $('library').hidden = false;
 }
