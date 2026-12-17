@@ -1,10 +1,10 @@
-import { DIRS, OPPOSITE, canGo } from './maze.js';
+import { DIRS, DIRS8, OPPOSITE, PARTS, canGo } from './maze.js';
 
 // An actor sits on tile (x, y) and travels `t` (0..1) toward the next tile in `dir`.
 export function makeActor(pos, dir = 'left') {
   return { x: pos.x, y: pos.y, dir, t: 0, moving: false, straight: 0 };
 }
-export const actorPos = a => ({ x: a.x + DIRS[a.dir][0] * a.t, y: a.y + DIRS[a.dir][1] * a.t });
+export const actorPos = a => ({ x: a.x + DIRS8[a.dir][0] * a.t, y: a.y + DIRS8[a.dir][1] * a.t });
 
 // Advance `dist` tiles. `choose(actor)` is called each time the actor is exactly on a tile
 // and returns the direction to take (or null to stop). `onTile(actor)` fires on arrival.
@@ -23,11 +23,12 @@ export function advance(actor, dist, choose, onTile) {
     actor.t += step;
     dist -= step;
     if (actor.t >= 1 - 1e-9) {
-      actor.x += DIRS[actor.dir][0];
-      actor.y += DIRS[actor.dir][1];
+      actor.x += DIRS8[actor.dir][0];
+      actor.y += DIRS8[actor.dir][1];
       actor.t = 0;
       actor.straight++;
       onTile && onTile(actor);
+      if (actor.pause) return; // the caller froze the actor on this tile
     }
   }
 }
@@ -35,8 +36,8 @@ export function advance(actor, dist, choose, onTile) {
 // Reversing mid-tile is always allowed: swap ends of the edge.
 export function reverse(actor) {
   if (actor.t > 0) {
-    actor.x += DIRS[actor.dir][0];
-    actor.y += DIRS[actor.dir][1];
+    actor.x += DIRS8[actor.dir][0];
+    actor.y += DIRS8[actor.dir][1];
     actor.t = 1 - actor.t;
   }
   actor.dir = OPPOSITE[actor.dir];
@@ -46,15 +47,24 @@ export function reverse(actor) {
 // The player moves while a direction is held (or autorun / a dash carries them). Like Pac-Man, a held
 // direction that is blocked keeps you going the way you were (so a wobbly finger in a corridor is harmless),
 // and the held direction is taken at the next junction that allows it.
-// opts: dashing(), autorun(), hop() -> true if a wall hop was spent
+// opts: dashing(), autorun(), hop() -> true if a wall hop was spent, can(x, y, dir) to restrict moves,
+//       bouncing() -> keep going, bounce(a) -> direction to bounce back, or null
 export function playerChooser(world, input, opts = {}) {
+  const can = (x, y, d) => (opts.can ? opts.can(x, y, d) : canGo(world, x, y, d));
   return a => {
     if (world.isWall(a.x, a.y)) return a.dir; // mid wall-hop: finish crossing
-    if (input.want && canGo(world, a.x, a.y, input.want)) return input.want;
-    if ((input.want || opts.autorun?.() || opts.dashing?.()) && canGo(world, a.x, a.y, a.dir)) return a.dir;
-    if (input.want && opts.hop) {
-      const [dx, dy] = DIRS[input.want];
-      if (world.isWall(a.x + dx, a.y + dy) && !world.isWall(a.x + 2 * dx, a.y + 2 * dy) && opts.hop()) return input.want;
+    if (opts.bouncing?.() && can(a.x, a.y, a.dir)) return a.dir;
+    const want = input.want;
+    if (want) {
+      // a diagonal that is blocked falls back to one of its two straight parts (the one we are already travelling first)
+      const parts = PARTS[want], list = parts ? [want, ...(parts[1] === a.dir ? [parts[1], parts[0]] : parts)] : [want];
+      for (const d of list) if (can(a.x, a.y, d)) return d;
+    }
+    if ((want || opts.autorun?.() || opts.dashing?.()) && can(a.x, a.y, a.dir)) return a.dir;
+    if (want && opts.bounce) { const d = opts.bounce(a); if (d) return d; }
+    if (want && opts.hop) {
+      const [dx, dy] = DIRS8[want];
+      if (world.isWall(a.x + dx, a.y + dy) && !world.isWall(a.x + 2 * dx, a.y + 2 * dy) && opts.hop()) return want;
     }
     return null;
   };

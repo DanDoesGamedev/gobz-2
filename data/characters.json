@@ -3,9 +3,9 @@
   "id": "sammy",
   "name": "Standard Sammy",
   "color": "#84cc16",
-  "text": "Plain Pac-Man, levels up faster",
+  "text": "Plain Pac-Man, learns 50% faster",
   "start": [
-   "lucky"
+   "quicklearner"
   ],
   "look": {
    "ears": "long",
@@ -17,11 +17,10 @@
   "id": "dasher",
   "name": "Dasher",
   "color": "#fb923c",
-  "text": "Dash weapon: quick and long",
+  "text": "Spiky body + Dash",
   "start": [
-   "dash",
-   "quickdash",
-   "longdash"
+   "spiky",
+   "dash"
   ],
   "unlock": {
    "depth": 3
@@ -37,10 +36,10 @@
   "id": "eyesac",
   "name": "Eyesac",
   "color": "#38bdf8",
-  "text": "Shoot + Autofire",
+  "text": "Strategist body + Shoot",
   "start": [
-   "shoot",
-   "autofire"
+   "strategist",
+   "shoot"
   ],
   "unlock": {
    "depth": 5
@@ -55,10 +54,10 @@
   "id": "boomer",
   "name": "Boomer",
   "color": "#f43f5e",
-  "text": "Mines + a spare heart",
+  "text": "Bouncy body + Lance",
   "start": [
-   "mine",
-   "heart"
+   "bouncy",
+   "lance"
   ],
   "unlock": {
    "kills": 60
@@ -68,6 +67,100 @@
    "eyes": 2,
    "hat": "horns",
    "accent": "#e5e7eb"
+  }
+ },
+ {
+  "id": "hoppy",
+  "name": "Hoppy",
+  "color": "#34d399",
+  "text": "Hopper body + Sword",
+  "start": [
+   "hopper",
+   "sword"
+  ],
+  "unlock": {
+   "depth": 8
+  },
+  "look": {
+   "ears": "round",
+   "eyes": 2,
+   "hat": "crown",
+   "accent": "#facc15"
+  }
+ },
+ {
+  "id": "snek",
+  "name": "Snek",
+  "color": "#a3e635",
+  "text": "Snake body + Shield",
+  "start": [
+   "snake",
+   "guard"
+  ],
+  "unlock": {
+   "kills": 150
+  },
+  "look": {
+   "ears": "none",
+   "eyes": 2,
+   "hat": "none"
+  }
+ },
+ {
+  "id": "shelly",
+  "name": "Shelly",
+  "color": "#fbbf24",
+  "text": "Shell body + Shoot",
+  "start": [
+   "shell",
+   "shoot"
+  ],
+  "unlock": {
+   "depth": 12
+  },
+  "look": {
+   "ears": "round",
+   "eyes": 1,
+   "hat": "headband",
+   "accent": "#78350f"
+  }
+ },
+ {
+  "id": "zip",
+  "name": "Zip",
+  "color": "#e879f9",
+  "text": "Sprinter body + Sword",
+  "start": [
+   "sprinter",
+   "sword"
+  ],
+  "unlock": {
+   "depth": 16
+  },
+  "look": {
+   "ears": "long",
+   "eyes": 2,
+   "hat": "headband",
+   "accent": "#22d3ee"
+  }
+ },
+ {
+  "id": "gex",
+  "name": "Gex",
+  "color": "#2dd4bf",
+  "text": "Gecko body + Lance",
+  "start": [
+   "gecko",
+   "lance"
+  ],
+  "unlock": {
+   "kills": 300
+  },
+  "look": {
+   "ears": "none",
+   "eyes": 3,
+   "hat": "horns",
+   "accent": "#134e4a"
   }
  }
 ]
