@@ -1,6 +1,6 @@
 // Entry point. Content lives in data/*.json, logic in js/.
 import { createWorld } from './js/world.js';
-import { DIRS, OPPOSITE } from './js/maze.js';
+import { DIRS, OPPOSITE, canGo } from './js/maze.js';
 import { createAudio } from './js/audio.js';
 import { drawEnemy, drawBodyFx, drawGoblin, bodyParticle } from './js/sprites.js';
 import { makeActor, actorPos, advance, reverse, playerChooser, enemyChooser } from './js/actors.js';
@@ -66,7 +66,7 @@ function newRun() {
   game.world = createWorld({ rooms, biomes, tunables, seed: game.seed });
   game.player = makeActor({ x: 3, y: 3 }, 'right');
   game.player.moving = false;
-  game.input.want = null; game.input.held = [];
+  game.input.want = null; game.input.held = []; game.hopCd = 0;
   const ch = character();
   Object.assign(game, { char: ch, score: 0, depth: 0, dashing: false, dashT: 0, dashCd: 0, shootCd: 0, blastCd: 0, shieldT: 0, level: 1, xp: 0, pips: 0, rerolls: tunables.rerolls, perks: ch.start.map(id => perkById[id]), pending: 0, offer: [] });
   game.shield = stat('shieldOn') > 0; hudKey = ''; $('treeView').hidden = true;
@@ -393,6 +393,7 @@ function hud() {
   if (key === hudKey) return;
   hudKey = key;
   for (const [id, st] of [['btnShoot', 'shootOn'], ['btnDash', 'dashOn'], ['btnBlast', 'blastOn']]) $(id).hidden = stat(st) <= 0;
+  $('hopInd').hidden = stat('hopOn') <= 0;
   $('level').textContent = game.level;
   $('xpFill').style.width = Math.min(100, (game.xp / xpNeeded(game.level)) * 100) + '%';
   $('perkIcons').textContent = game.perks.map(p => p.icon).join('');
@@ -409,7 +410,10 @@ const SHOOT_KEYS = ['Space', 'KeyJ'], DASH_KEYS = ['ShiftLeft', 'ShiftRight', 'K
 function steer(dir) {
   game.input.want = dir;
   const p = game.player;
-  if (p && game.screen === 'play' && p.t > 0 && dir === OPPOSITE[p.dir]) reverse(p);
+  if (!p || game.screen !== 'play' || p.t <= 0) return;
+  if (dir === OPPOSITE[p.dir]) reverse(p);
+  // Corner forgiveness: pressed a turn just after passing the junction? Snap back to it and turn.
+  else if (dir !== p.dir && p.t <= tunables.cornerSlack && canGo(game.world, p.x, p.y, dir)) { p.t = 0; p.dir = dir; }
 }
 addEventListener('keydown', e => {
   if (KEYS[e.code]) {
@@ -430,42 +434,34 @@ addEventListener('keyup', e => {
 });
 addEventListener('blur', () => { game.input.held = []; game.input.want = null; game.fireHeld = game.dashHeld = game.blastHeld = false; });
 // Touch: hold and drag to move (release to stop); on-screen buttons for the weapons
-// Floating stick: the anchor is where the finger lands. Direction is one axis at a time with hysteresis (the
-// other axis must clearly win to switch), so wobble inside a corridor never turns you.
-let touch = null; // { id, x, y: anchor, dir }
-const stick = $('stick'), knob = $('stickKnob');
-const findTouch = e => touch && [...e.changedTouches].find(t => t.identifier === touch.id);
-const showStick = (fx, fy) => {
-  stick.hidden = false; stick.style.left = touch.x + 'px'; stick.style.top = touch.y + 'px';
-  const dx = fx - touch.x, dy = fy - touch.y, d = Math.hypot(dx, dy) || 1, k = Math.min(1, tunables.stickMax / d);
-  knob.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
-};
-canvas.addEventListener('touchstart', e => {
-  if (!touch) { const t = e.changedTouches[0]; touch = { id: t.identifier, x: t.clientX, y: t.clientY, dir: null }; showStick(t.clientX, t.clientY); }
-  e.preventDefault();
-}, { passive: false });
-canvas.addEventListener('touchmove', e => {
-  const t = findTouch(e); e.preventDefault();
-  if (!t) return;
-  let dx = t.clientX - touch.x, dy = t.clientY - touch.y;
-  const d = Math.hypot(dx, dy);
-  if (d > tunables.stickMax) { touch.x = t.clientX - dx * tunables.stickMax / d; touch.y = t.clientY - dy * tunables.stickMax / d; dx = t.clientX - touch.x; dy = t.clientY - touch.y; }
-  showStick(t.clientX, t.clientY);
-  if (Math.hypot(dx, dy) < tunables.stickDead) return;
-  const horiz = touch.dir ? touch.dir === 'left' || touch.dir === 'right' : Math.abs(dx) >= Math.abs(dy);
+// On-screen D-pad (fixed, bottom-left). Pointer capture keeps the thumb tracked even when it slides off the pad.
+// One cardinal direction at a time; the other axis must beat the current one by dpadSwitch to change axis.
+const dpad = $('dpad');
+let dpadId = null, dpadDir = null;
+function dpadMove(e) {
+  const r = dpad.getBoundingClientRect(), dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+  if (Math.hypot(dx, dy) < r.width * tunables.dpadDead) return;
+  let horiz = dpadDir ? dpadDir === 'left' || dpadDir === 'right' : Math.abs(dx) >= Math.abs(dy);
   const main = horiz ? Math.abs(dx) : Math.abs(dy), side = horiz ? Math.abs(dy) : Math.abs(dx);
-  const flip = touch.dir && side > main * tunables.stickSwitch; // other axis clearly wins
-  const useH = flip ? !horiz : horiz;
-  const dir = useH ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
-  if (dir !== touch.dir) { touch.dir = dir; steer(dir); }
-}, { passive: false });
-const stopTouch = e => { if (findTouch(e)) { touch = null; stick.hidden = true; game.input.want = null; } };
-canvas.addEventListener('touchend', stopTouch);
-canvas.addEventListener('touchcancel', stopTouch);
+  if (dpadDir && side > main * tunables.dpadSwitch) horiz = !horiz;
+  const dir = horiz ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+  if (dir !== dpadDir) { dpadDir = dir; dpad.dataset.dir = dir; steer(dir); }
+}
+const dpadStop = e => { if (e.pointerId !== dpadId) return; dpadId = null; dpadDir = null; delete dpad.dataset.dir; game.input.want = null; };
+dpad.addEventListener('pointerdown', e => { if (dpadId !== null) return; dpadId = e.pointerId; dpadDir = null; dpad.setPointerCapture(e.pointerId); dpadMove(e); e.preventDefault(); });
+dpad.addEventListener('pointermove', e => { if (e.pointerId === dpadId) dpadMove(e); });
+for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) dpad.addEventListener(ev, dpadStop);
+// Stop the browser's own gestures (scroll, long-press menu, double-tap zoom) from stealing touches
+for (const ev of ['touchstart', 'touchmove']) canvas.addEventListener(ev, e => e.preventDefault(), { passive: false });
+addEventListener('contextmenu', e => { if (document.body.classList.contains('playing')) e.preventDefault(); });
 for (const [id, key] of [['btnShoot', 'fireHeld'], ['btnDash', 'dashHeld'], ['btnBlast', 'blastHeld']]) {
   const b = $(id);
-  b.addEventListener('pointerdown', e => { game[key] = true; if (key === 'fireHeld') game.fireTap = true; else if (key === 'blastHeld') game.blastTap = true; else if (key === 'dashHeld') startDash(); e.preventDefault(); });
-  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => { game[key] = false; });
+  b.addEventListener('pointerdown', e => {
+    b.setPointerCapture(e.pointerId); game[key] = true; b.classList.add('down');
+    if (key === 'fireHeld') game.fireTap = true; else if (key === 'blastHeld') game.blastTap = true; else startDash();
+    e.preventDefault();
+  });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, () => { game[key] = false; b.classList.remove('down'); });
 }
 
 // --- simulation --------------------------------------------------------------------
@@ -567,6 +563,7 @@ function update(dt) {
   const lead = player.moving ? tunables.camLead * (game.dashing ? 1.5 : 1) : 0;
   const cdv = (v, m) => Math.max(0, Math.min(1, v / m)) * 360;
   $('btnShoot').style.setProperty('--cd', cdv(game.shootCd, stat('shootCd')) + 'deg'); $('btnDash').style.setProperty('--cd', cdv(game.dashCd, stat('dashCd')) + 'deg'); $('btnBlast').style.setProperty('--cd', cdv(game.blastCd, stat('blastCd')) + 'deg');
+  const hop = $('hopInd'); hop.style.setProperty('--cd', cdv(game.hopCd, stat('hopCd')) + 'deg'); hop.classList.toggle('ready', game.hopCd <= 0);
   const k = 1 - Math.exp(-tunables.camSmooth * dt);
   game.cam.x += (pp.x + d[0] * lead - game.cam.x) * k;
   game.cam.y += (pp.y + d[1] * lead - game.cam.y) * k;
