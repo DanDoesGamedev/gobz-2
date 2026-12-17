@@ -43,11 +43,19 @@ export function reverse(actor) {
   actor.straight = 0;
 }
 
-// The player only moves while a direction is held (or while a dash carries them forward).
-export function playerChooser(world, input, dashing = () => false) {
+// The player moves while a direction is held (or autorun / a dash carries them). Like Pac-Man, a held
+// direction that is blocked keeps you going the way you were (so a wobbly finger in a corridor is harmless),
+// and the held direction is taken at the next junction that allows it.
+// opts: dashing(), autorun(), hop() -> true if a wall hop was spent
+export function playerChooser(world, input, opts = {}) {
   return a => {
+    if (world.isWall(a.x, a.y)) return a.dir; // mid wall-hop: finish crossing
     if (input.want && canGo(world, a.x, a.y, input.want)) return input.want;
-    if (dashing() && canGo(world, a.x, a.y, a.dir)) return a.dir;
+    if ((input.want || opts.autorun?.() || opts.dashing?.()) && canGo(world, a.x, a.y, a.dir)) return a.dir;
+    if (input.want && opts.hop) {
+      const [dx, dy] = DIRS[input.want];
+      if (world.isWall(a.x + dx, a.y + dy) && !world.isWall(a.x + 2 * dx, a.y + 2 * dy) && opts.hop()) return input.want;
+    }
     return null;
   };
 }
