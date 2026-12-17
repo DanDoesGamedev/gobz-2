@@ -73,9 +73,9 @@ export function playerChooser(world, input, opts = {}) {
 // Enemy AI. `want(g, row, player)` returns a target tile, or null to pick a random exit; 'idle' stands still.
 export const BEHAVIOURS = {
   wander: () => null,
-  chase: (g, row, p) => (p.dist <= row.sight ? { x: p.x, y: p.y } : null),
-  ambush: (g, row, p) => (p.dist <= row.sight ? { x: p.x + DIRS[p.dir][0] * row.ahead, y: p.y + DIRS[p.dir][1] * row.ahead } : null),
-  lurk: (g, row, p) => (p.dist <= row.sight ? { x: p.x, y: p.y } : 'idle'),
+  chase: (g, row, p) => (p.dist <= row.sight * (p.sightMul ?? 1) ? { x: p.x, y: p.y } : null),
+  ambush: (g, row, p) => (p.dist <= row.sight * (p.sightMul ?? 1) ? { x: p.x + DIRS8[p.dir][0] * row.ahead, y: p.y + DIRS8[p.dir][1] * row.ahead } : null),
+  lurk: (g, row, p) => (p.dist <= row.sight * (p.sightMul ?? 1) ? { x: p.x, y: p.y } : 'idle'),
 };
 
 export function enemyChooser(world, rowOrFn, getPlayer) {

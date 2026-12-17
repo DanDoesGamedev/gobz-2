@@ -60,6 +60,7 @@ const $ = id => document.getElementById(id);
 const game = { screen: 'title', world: null, player: null, input: { want: null, held: [] }, dashing: false, dashT: 0, dashCd: 0, shootCd: 0, blastCd: 0, hopCd: 0, jumpT: 0, jumpCd: 0, bounceLeft: 0, bounceStacks: 0, bounceAnim: 0, pauseT: 0, tileCount: 0, trail: [], swings: [], shield: false, shieldT: 0, fireHeld: false, dashHeld: false, blastHeld: false, score: 0, depth: 0, seed: 0, level: 1, xp: 0, pips: 0, rerolls: 0, perks: [], pending: 0, offer: [], hp: 0, invuln: 0, time: 0, mutator: null, pickups: [], power: 0, shots: [], mines: [], rings: [], enemies: [], parts: [], shake: 0, lit: {}, amb: [], kills: 0, best: Number(localStorage.getItem('gobz:best')) || 0, cam: { x: 0, y: 0 } };
 window.gobz = game; // for tests
 
+const playerInfo = () => ({ x: game.player.x, y: game.player.y, dir: game.player.dir, power: game.power, sightMul: Math.max(0.1, 1 - stat('stealth')) }); // stealth shrinks how far enemies see you
 function newRun() {
   const param = Number(new URLSearchParams(location.search).get('seed'));
   game.seed = param || (Math.random() * 2 ** 31) | 0;
@@ -70,13 +71,14 @@ function newRun() {
   const ch = character();
   Object.assign(game, { char: ch, score: 0, depth: 0, dashing: false, dashT: 0, dashCd: 0, shootCd: 0, blastCd: 0, shieldT: 0, level: 1, xp: 0, pips: 0, rerolls: tunables.rerolls, perks: ch.start.map(id => perkById[id]), pending: 0, offer: [] });
   game.shield = stat('shieldOn') > 0; hudKey = ''; $('treeView').hidden = true;
-  Object.assign(game, { hp: stat('maxHp'), mutator: null, invuln: 0, pickups: [], power: 0, shots: [], mines: [], rings: [], enemies: [], parts: [], shake: 0, kills: 0 });
+  refreshActive(); Object.assign(game, { hp: stat('maxHp'), mutator: null, invuln: 0, pickups: [], power: 0, shots: [], mines: [], rings: [], enemies: [], parts: [], shake: 0, kills: 0 });
   game.lit = {}; game.amb = [];
   game.world.onLoad = spawnEnemies;
   game.world.onUnload = c => { game.enemies = game.enemies.filter(e => e.chunk !== c.cx + ',' + c.cy); };
   game.player.pause = false;
-  game.world.around(3, 3, tunables.loadRadius, tunables.keepRadius);
-  game.cam = { x: 3, y: 3 };
+  if (stat('wallHug') > 0) snapToWall();
+  game.world.around(game.player.x, game.player.y, tunables.loadRadius, tunables.keepRadius);
+  game.cam = { x: game.player.x, y: game.player.y };
 }
 
 // --- biome look: muting, animated colour grade and ambient particles ------------------
@@ -156,7 +158,7 @@ function spawnEnemies(c) {
     e.hitCd = 0;
     e.chunk = c.cx + ',' + c.cy;
     e.speed = row.speed * Math.min(tunables.enemyRingSpeedMax, 1 + tunables.enemyRingSpeed * c.ring) * (e.body?.speedMul || 1);
-    e.choose = enemyChooser(game.world, () => (game.mutator?.behaviour ? { ...row, behaviour: game.mutator.behaviour, sight: game.mutator.sight ?? row.sight } : row), () => ({ x: game.player.x, y: game.player.y, dir: game.player.dir, power: game.power }));
+    e.choose = enemyChooser(game.world, () => (game.mutator?.behaviour ? { ...row, behaviour: game.mutator.behaviour, sight: game.mutator.sight ?? row.sight } : row), playerInfo);
     game.enemies.push(e);
   }
 }
@@ -298,7 +300,7 @@ function killEnemy(i, ep) {
   if (e.body?.id === 'splitter') for (const dir of ['left', 'right']) {
     const m = makeActor({ x: e.x, y: e.y }, dir);
     Object.assign(m, { row: { ...enemyById.slime, name: 'Mini Slime', hp: 1 }, hp: 1, hitCd: 0.6, chunk: e.chunk, home: e.home, speed: 5.2, mini: true });
-    m.choose = enemyChooser(game.world, m.row, () => ({ x: game.player.x, y: game.player.y, dir: game.player.dir, power: game.power }));
+    m.choose = enemyChooser(game.world, m.row, playerInfo);
     game.enemies.push(m);
   }
   burst(ep.x, ep.y, e.row.color, 34, true); ring(ep.x, ep.y, 1.1); game.shake = Math.max(game.shake, 0.08);
@@ -346,15 +348,24 @@ $('btnAgain').addEventListener('click', play);
 // A stat is its tunable with every active perk's add/mul applied (add first, then mul).
 function stat(name) {
   let v = tunables[name] ?? 0;
-  for (const p of game.perks) v += p.mods[name]?.add || 0;
-  for (const p of game.perks) v *= p.mods[name]?.mul ?? 1;
+  const list = game.act || game.perks;
+  for (const p of list) v += p.mods[name]?.add || 0;
+  for (const p of list) v *= p.mods[name]?.mul ?? 1;
   return v;
 }
-game.stat = stat; game.perkById = perkById; // for tests
+game.stat = stat; game.perkById = perkById; game.pickPerk = p => pickPerk(p); // for tests
 const xpNeeded = level => (tunables.xpBase + tunables.xpGrowth * (level - 1)) * (game.mutator?.xpNeedMul || 1);
 
+function snapToWall() { // Gecko: hop to the nearest tile that touches a wall
+  const w = game.world, p = game.player, touches = (x, y) => w.isWall(x + 1, y) || w.isWall(x - 1, y) || w.isWall(x, y + 1) || w.isWall(x, y - 1);
+  const seen = new Set([p.x + ',' + p.y]), q = [[p.x, p.y]];
+  while (q.length && seen.size < 600) {
+    const [x, y] = q.shift();
+    if (touches(x, y)) { if (x !== p.x || y !== p.y || p.t) { burst(p.x, p.y, '#2dd4bf', 10); p.x = x; p.y = y; p.t = 0; burst(x, y, '#2dd4bf', 10); audio.sfx('dash'); } return; }
+    for (const d of Object.values(DIRS)) { const nx = x + d[0], ny = y + d[1], k = nx + ',' + ny; if (!seen.has(k) && !w.isWall(nx, ny)) { seen.add(k); q.push([nx, ny]); } }
+  }
+}
 function gainPip() {
-  if (stat('spikyOn') > 0 && Math.random() < tunables.spikePipLoss) { burst(game.player.x, game.player.y, '#a8a29e', 3); return; } // Spiky: destroyed, no XP
   game.score += tunables.pipScore;
   game.pips++;
   if (game.pips % tunables.rerollEvery === 0) game.rerolls++;
@@ -371,13 +382,16 @@ const SLOTS = [['body', 'Body'], ['weapon', 'Weapon'], ['defense', 'Defence'], [
 const SLOT_LABEL = { body: 'BODY', weapon: 'WEAPON', defense: 'DEFENCE', active: 'ACTIVE', passive: 'PASSIVE' };
 const owned = id => game.perks.some(p => p.id === id);
 const rootOf = slot => game.perks.find(p => p.slot === slot && !p.requires);
+// An upgrade only works while its whole parent chain is owned; otherwise it is offline (kept, not lost).
+const isActive = p => !p.requires || (() => { const par = game.perks.find(q => q.id === p.requires); return !!par && isActive(par); })();
+function refreshActive() { game.act = game.perks.filter(isActive); }
 const chainOf = root => { const ids = new Set([root.id]); for (let grew = true; grew;) { grew = false; for (const q of game.perks) if (q.requires && ids.has(q.requires) && !ids.has(q.id)) { ids.add(q.id); grew = true; } } return ids; };
-// A slot holds one root perk; its children (requires) are upgrades. Picking another root replaces the whole branch.
-// Passives are unlimited.
+// A typed slot holds one root perk; its children (requires) are upgrades. Picking another root swaps the root and the old
+// upgrades go offline until you take that root again. Passives are unlimited.
 function perkState(p) {
-  if (owned(p.id)) return 'owned';
+  if (owned(p.id)) return isActive(p) ? 'owned' : 'offline';
+  if (p.requires) { const par = game.perks.find(q => q.id === p.requires); return par && isActive(par) ? 'open' : 'locked'; }
   if (p.slot === 'passive') return 'open';
-  if (p.requires) return owned(p.requires) ? 'open' : 'locked';
   return rootOf(p.slot) ? 'replace' : 'open';
 }
 function eligible() {
@@ -389,7 +403,7 @@ function replaceWarning(p) { // markup saying what picking this root perk throws
   const root = !p.requires && p.slot !== 'passive' && rootOf(p.slot);
   if (!root) return '';
   const lost = chainOf(root).size - 1;
-  return `<span class="warn">${WARN_SVG}<span>Replaces ${root.name}${lost ? ` + ${lost} upgrade${lost > 1 ? 's' : ''}` : ''}</span></span>`;
+  return `<span class="warn">${WARN_SVG}<span>Replaces ${root.name}${lost ? ` · ${lost} upgrade${lost > 1 ? 's' : ''} go offline` : ''}</span></span>`;
 }
 function rollOffer() {
   game.offer = eligible().sort(() => Math.random() - 0.5).slice(0, 3);
@@ -417,8 +431,9 @@ function openPerks() {
 function pickPerk(p) {
   audio.sfx('pick');
   const oldMax = stat('maxHp');
-  if (!p.requires && p.slot !== 'passive') { const root = rootOf(p.slot); if (root) { const gone = chainOf(root); game.perks = game.perks.filter(q => !gone.has(q.id)); } }
-  game.perks.push(p); discover('perk:' + p.id, p.name);
+  if (!p.requires && p.slot !== 'passive') { const root = rootOf(p.slot); if (root) game.perks = game.perks.filter(q => q !== root); } // its upgrades stay, offline
+  game.perks.push(p); discover('perk:' + p.id, p.name); refreshActive();
+  if (p.id === 'gecko') snapToWall();
   const newMax = stat('maxHp');
   if (newMax !== oldMax) game.hp = Math.max(1, Math.min(newMax, Math.round(game.hp * newMax / oldMax)));
   if (stat('shieldOn') > 0 ? p.mods.shieldOn : true) game.shield = stat('shieldOn') > 0;
@@ -431,7 +446,7 @@ function pickPerk(p) {
 }
 // Tree screen: every perk by slot; owned / available / locked. Browse only; level-ups still offer 3 random available nodes.
 function renderTree() {
-  const node = p => { const st = perkState(p); return `<div class="node ${st}" title="${p.text}"><b>${p.icon} ${p.name}</b><small>${st === 'locked' ? 'needs ' + perkById[p.requires].name : st === 'replace' ? 'replaces ' + rootOf(p.slot).name : p.text}</small></div>`; };
+  const node = p => { const st = perkState(p); return `<div class="node ${st}" title="${p.text}"><b>${p.icon} ${p.name}</b><small>${st === 'locked' || st === 'offline' ? (st === 'offline' ? 'offline: ' : '') + 'needs ' + perkById[p.requires].name : st === 'replace' ? 'replaces ' + rootOf(p.slot).name : p.text}</small></div>`; };
   const col = (title, rows, cls = '') => `<section class="${cls}"><h3>${title}</h3>${rows.join('')}</section>`;
   const html = SLOTS.map(([slot, name]) => {
     const roots = perkRows.filter(p => p.slot === slot && !p.requires);
@@ -463,7 +478,7 @@ function hud() {
   $('hopInd').hidden = stat('hopOn') <= 0;
   $('level').textContent = game.level;
   $('xpFill').style.width = Math.min(100, (game.xp / xpNeeded(game.level)) * 100) + '%';
-  $('perkIcons').textContent = game.perks.map(p => p.icon).join('');
+  $('perkIcons').textContent = (game.act || game.perks).map(p => p.icon).join('');
   $('score').textContent = game.score;
   const maxHp = stat('maxHp');
   $('hp').textContent = maxHp > 6 ? `♥ ${Math.max(0, game.hp)}/${maxHp}` : '♥'.repeat(Math.max(0, game.hp)) + '♡'.repeat(Math.max(0, maxHp - game.hp));
@@ -624,7 +639,8 @@ function update(dt) {
         else e.blinkT = 0.3;
       }
     }
-    advance(e, sp * tunables.enemySpeedMul * (game.mutator?.speedMul || 1) * dt, e.choose);
+    e.curSp = sp * tunables.enemySpeedMul * (game.mutator?.speedMul || 1);
+    advance(e, e.curSp * dt, e.choose);
     if (e.body && e.onScreen > 0 && Math.random() < dt * 6) { const q = actorPos(e); game.parts.push({ x: q.x + (Math.random() - 0.5) * 0.6, y: q.y + (Math.random() - 0.5) * 0.6, vx: (Math.random() - 0.5), vy: (Math.random() - 0.5) - 0.5, life: 0.5, color: bodyParticle[e.body.id] }); }
   }
   game.power = Math.max(0, game.power - dt);
@@ -664,6 +680,7 @@ function update(dt) {
       if (e.body?.thorns && game.invuln <= 0 && !absorbHit()) { game.hp -= e.body.thorns; game.invuln = stat('invuln'); game.shake = 0.25; audio.sfx('hit'); if (game.hp <= 0) { hud(); return gameOver(); } hud(); }
       if (e.hp <= 0) killEnemy(i, ep);
     } else if (game.invuln <= 0) { // otherwise contact hurts and the enemy survives
+      if (stat('spikyOn') > 0 && game.curSpeed >= (e.curSp || 0)) continue; // Spiky: only enemies faster than you hurt
       if (blockHit(e)) continue;
       if (hurtPlayer()) return gameOver();
     }

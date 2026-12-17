@@ -100,7 +100,6 @@
   "swordCd": 0.9,
   "swordLen": 3,
   "spikeDamage": 1,
-  "spikePipLoss": 0.6667,
   "hopperCd": 2,
   "jumpTime": 0.45,
   "bounceBoost": 0.4,

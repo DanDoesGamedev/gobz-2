@@ -256,7 +256,7 @@
     "add": 1
    }
   },
-  "slot": "body"
+  "slot": "passive"
  },
  {
   "id": "lucky",
@@ -280,7 +280,7 @@
     "add": 1
    }
   },
-  "slot": "body"
+  "slot": "passive"
  },
  {
   "id": "thick",
@@ -292,7 +292,7 @@
     "add": 0.8
    }
   },
-  "slot": "body",
+  "slot": "passive",
   "requires": "heart"
  },
  {
@@ -369,7 +369,7 @@
   "icon": "🏃",
   "name": "Autorun",
   "text": "Keep moving by yourself when no direction is held",
-  "slot": "body",
+  "slot": "passive",
   "mods": {
    "autorun": {
     "add": 1
@@ -381,7 +381,7 @@
   "icon": "📈",
   "name": "Momentum",
   "text": "+4% speed per straight tile, up to 8",
-  "slot": "body",
+  "slot": "passive",
   "requires": "autorun",
   "mods": {
    "momentum": {
@@ -550,11 +550,11 @@
   "id": "sprinter",
   "icon": "🐆",
   "name": "Sprinter",
-  "text": "Triple speed, but you stop 0.3s every 4th tile and cannot reverse mid-tile",
+  "text": "Double speed, but you stop 0.3s every 4th tile and cannot reverse mid-tile",
   "slot": "body",
   "mods": {
    "playerSpeed": {
-    "mul": 3
+    "mul": 2
    },
    "sprintPause": {
     "add": 1
@@ -568,7 +568,7 @@
   "id": "gecko",
   "icon": "🦎",
   "name": "Gecko",
-  "text": "+2 hearts, but once you touch a wall you must keep touching one",
+  "text": "+2 hearts. Jumps to a wall when taken; once touching a wall you must keep touching one. Enemies see you from half as far",
   "slot": "body",
   "mods": {
    "maxHp": {
@@ -576,6 +576,9 @@
    },
    "wallHug": {
     "add": 1
+   },
+   "stealth": {
+    "add": 0.5
    }
   }
  },
@@ -637,7 +640,7 @@
   "id": "spiky",
   "icon": "🦔",
   "name": "Spiky",
-  "text": "Touching enemies hurts them, but 2 of 3 pips you eat are destroyed for no XP",
+  "text": "Touching enemies hurts them. You only take contact damage from enemies faster than you",
   "slot": "body",
   "mods": {
    "spikyOn": {
