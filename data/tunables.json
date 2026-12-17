@@ -90,7 +90,7 @@
   "blastDamage": 2,
   "shieldCd": 12,
   "hopCd": 6,
-  "stickDead": 20,
-  "stickMax": 56,
-  "stickSwitch": 1.3
+  "dpadDead": 0.12,
+  "dpadSwitch": 1.25,
+  "cornerSlack": 0.4
 }

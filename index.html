@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Gobz 2</title>
   <!-- Open Graph -->
   <meta property="og:type" content="website">
@@ -15,18 +15,26 @@
   <style>
     html, body { margin: 0; height: 100%; background: #070b18; color: #e6ecff; font-family: system-ui, sans-serif; }
     canvas { display: block; width: 100%; height: 100%; touch-action: none; }
-    #hud { position: fixed; top: 12px; left: 84px; right: 64px; min-height: 34px; display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: center; font-size: .95rem; text-shadow: 0 1px 3px #000; }
-    #btnMute { position: fixed; top: 12px; right: 12px; z-index: 5; min-height: 0; width: 44px; height: 44px; padding: 0; font-size: 1.2rem; border-radius: 22px; background: #070b18cc; }
-    #pad { position: fixed; right: max(12px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); z-index: 4; display: flex; flex-direction: row; gap: 12px; }
-    .wbtn { position: relative; width: 68px; height: 68px; min-height: 0; padding: 0; border-radius: 50%; font-size: 1.6rem; color: #e6ecff; border: 2px solid #22d3ee; background: conic-gradient(#070b18cc var(--cd, 0deg), #22d3ee33 0); touch-action: none; user-select: none; }
-    #stick { position: fixed; z-index: 3; width: 0; height: 0; pointer-events: none; }
-    #stick[hidden] { display: none; }
-    #stick::before { content: ''; position: absolute; left: -56px; top: -56px; width: 112px; height: 112px; border-radius: 50%; border: 2px solid #22d3ee66; background: #22d3ee14; }
-    #stickKnob { position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; border-radius: 50%; background: #22d3ee99; }
+    #hud { position: fixed; top: 12px; left: calc(84px + env(safe-area-inset-left)); right: calc(116px + env(safe-area-inset-right)); min-height: 34px; display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: center; font-size: .95rem; text-shadow: 0 1px 3px #000; }
+    #btnMute { position: fixed; top: 12px; right: calc(12px + env(safe-area-inset-right)); z-index: 5; min-height: 0; width: 44px; height: 44px; padding: 0; font-size: 1.2rem; border-radius: 22px; background: #070b18cc; }
+    :root { --b: clamp(72px, 21vmin, 92px); }
+    #pad { position: fixed; right: calc(14px + env(safe-area-inset-right)); bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 4; display: flex; gap: 14px; align-items: flex-end; }
+    .wbtn { position: relative; width: var(--b); height: var(--b); min-height: 0; padding: 0; border-radius: 50%; font-size: 1.8rem; color: #e6ecff; border: 3px solid #22d3ee; background: conic-gradient(#070b18cc var(--cd, 0deg), #22d3ee33 0); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+    .wbtn.down { transform: scale(.92); border-color: #facc15; }
+    #btnBlast { width: calc(var(--b) * .82); height: calc(var(--b) * .82); margin-bottom: calc(var(--b) * .5); }
+    #hopInd { position: fixed; z-index: 4; right: calc(14px + env(safe-area-inset-right) + (var(--b) - 44px) / 2); bottom: calc(14px + env(safe-area-inset-bottom) + var(--b) + 10px); width: 44px; height: 44px; border-radius: 50%; border: 2px solid #a8a29e; background: conic-gradient(#070b18cc var(--cd, 0deg), #a8a29e33 0); display: grid; place-items: center; font-size: 1.1rem; pointer-events: none; }
+    #hopInd.ready { border-color: #facc15; box-shadow: 0 0 10px #facc1588; }
+    #hopInd[hidden] { display: none; }
+    #dpad { position: fixed; left: calc(14px + env(safe-area-inset-left)); bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 4; width: clamp(120px, 38vmin, 176px); aspect-ratio: 1; border-radius: 50%; border: 2px solid #22d3ee66; background: #22d3ee12; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+    #dpad b { position: absolute; font-size: clamp(1.1rem, 5vmin, 1.8rem); color: #22d3ee99; line-height: 1; pointer-events: none; }
+    #dpad .u { top: 10%; left: 50%; transform: translateX(-50%); } #dpad .d { bottom: 10%; left: 50%; transform: translateX(-50%); }
+    #dpad .l { left: 10%; top: 50%; transform: translateY(-50%); } #dpad .r { right: 10%; top: 50%; transform: translateY(-50%); }
+    #dpad[data-dir=up] .u, #dpad[data-dir=down] .d, #dpad[data-dir=left] .l, #dpad[data-dir=right] .r { color: #facc15; }
     #btnDash { border-color: #f97316; } #btnBlast { border-color: #a78bfa; }
     .wbtn[hidden] { display: none; }
-    body:not(.playing) #pad, body:not(.playing) #btnTree { display: none; }
-    #btnTree { position: fixed; top: 12px; right: 64px; z-index: 10; min-height: 0; width: 44px; height: 44px; padding: 0; font-size: 1.2rem; border-radius: 22px; background: #070b18cc; }
+    body:not(.playing) #pad, body:not(.playing) #dpad, body:not(.playing) #btnTree { display: none; }
+    @media (hover: hover) and (pointer: fine) { #dpad { display: none; } }
+    #btnTree { position: fixed; top: 12px; right: calc(64px + env(safe-area-inset-right)); z-index: 10; min-height: 0; width: 44px; height: 44px; padding: 0; font-size: 1.2rem; border-radius: 22px; background: #070b18cc; }
     #treeView { position: fixed; inset: 0; z-index: 9; background: #070b18f2; overflow-y: auto; padding: 56px 12px 24px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
     #treeView[hidden] { display: none; }
     #treeView h1 { font-size: 1.8rem; }
@@ -39,7 +47,7 @@
     .node.owned { border-color: #facc15; background: #facc1522; } .node.open { border-color: #22d3ee; } .node.locked, .node.full { opacity: .4; }
     .kids { margin-left: 14px; padding-left: 8px; border-left: 2px solid #ffffff33; display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
     .tag { color: #22d3ee; text-transform: capitalize; }
-    #perkPick { z-index: 8; overflow-y: auto; justify-content: flex-start !important; padding-top: 56px !important; }
+    #perkPick { z-index: 8; }
     #xp { position: fixed; left: 0; right: 0; top: 0; height: 5px; background: #ffffff1a; }
     #xpFill { display: block; height: 100%; width: 0; background: #22d3ee; }
     #hp { color: #ef4444; letter-spacing: 2px; }
@@ -62,15 +70,27 @@
     button.char:disabled { opacity: .6; cursor: default; }
     button.char canvas { flex: none; width: 44px; height: 44px; }
     button.char small { display: block; opacity: .8; color: #e6ecff; }
-    #toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #070b18ee; border: 1px solid #22d3ee; color: #22d3ee; padding: 8px 14px; border-radius: 8px; z-index: 6; }
+    #toast { position: fixed; top: 76px; left: 50%; max-width: 90vw; text-align: center; transform: translateX(-50%); background: #070b18ee; border: 1px solid #22d3ee; color: #22d3ee; padding: 8px 14px; border-radius: 8px; z-index: 6; }
     #perkChoices { display: flex; flex-direction: column; gap: 10px; width: min(320px, 90vw); }
     button.perk { text-align: left; font-size: 1.05rem; padding: 10px 16px; }
     button.perk small { color: #e6ecff; opacity: .8; }
     h1 { margin: 0; font-size: 3rem; color: #facc15; }
     p { margin: 0; max-width: 28ch; line-height: 1.4; }
     button { font: inherit; font-size: 1.2rem; padding: 12px 28px; border: 2px solid #22d3ee; color: #22d3ee; background: none; border-radius: 8px; cursor: pointer; min-height: 48px; }
-    .quit { position: fixed; top: 12px; left: 12px; padding: 6px 12px; border: 1px solid #22d3ee;
+    .quit { position: fixed; top: 12px; left: calc(12px + env(safe-area-inset-left)); padding: 6px 12px; border: 1px solid #22d3ee;
             color: #22d3ee; text-decoration: none; border-radius: 6px; background: #070b18cc; }
+    #title, #over, #perkPick { overflow-y: auto; justify-content: flex-start; padding: calc(56px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom)); box-sizing: border-box; }
+    #title > :first-child, #over > :first-child, #perkPick > :first-child { margin-top: auto; }
+    #title > :last-child, #over > :last-child, #perkPick > :last-child { margin-bottom: auto; }
+    #library { padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
+    @media (max-height: 520px) {
+      h1 { font-size: 2rem; } p { max-width: 60ch; } button { padding: 8px 18px; min-height: 44px; font-size: 1.05rem; }
+      #title, #over, #perkPick { gap: 8px; padding-top: calc(52px + env(safe-area-inset-top)); }
+      #chars { grid-template-columns: repeat(4, 1fr); width: min(820px, 96vw); }
+      #perkChoices { flex-direction: row; width: min(900px, 96vw); } #perkChoices .perk { flex: 1; }
+      #treeBody { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+    }
+    body:has(#perkPick:not([hidden])) #dpad, body:has(#perkPick:not([hidden])) #pad, body:has(#perkPick:not([hidden])) #hopInd, body:has(#treeView:not([hidden])) #dpad, body:has(#treeView:not([hidden])) #pad, body:has(#treeView:not([hidden])) #hopInd, body:has(#library:not([hidden])) #dpad, body:has(#library:not([hidden])) #pad { visibility: hidden; }
   </style>
 </head>
 <body>
@@ -78,8 +98,8 @@
   <a class="quit" href="/">Quit</a>
   <canvas id="game"></canvas>
   <div id="hud"><span id="hp"></span><span>Lv <b id="level">1</b></span><span>Score <b id="score">0</b></span><span>Depth <b id="depth">0</b></span><span id="biome"></span><span id="perkIcons"></span></div>
-  <div id="stick" hidden><i id="stickKnob"></i></div>
-  <div id="pad"><button id="btnBlast" class="wbtn" aria-label="Blast" hidden>🌀</button><button id="btnDash" class="wbtn" aria-label="Dash" hidden>»</button><button id="btnShoot" class="wbtn" aria-label="Shoot" hidden>●</button></div>
+  <div id="dpad" aria-label="Move"><b class="u">▲</b><b class="d">▼</b><b class="l">◀</b><b class="r">▶</b></div>
+  <div id="pad"><div id="hopInd" aria-label="Wall Hop cooldown" hidden>🧱</div><button id="btnBlast" class="wbtn" aria-label="Blast" hidden>🌀</button><button id="btnDash" class="wbtn" aria-label="Dash" hidden>»</button><button id="btnShoot" class="wbtn" aria-label="Shoot" hidden>●</button></div>
   <button id="btnMute" aria-label="Mute sound">🔊</button>
   <button id="btnTree" aria-label="Perk tree (T)">🌳</button>
   <div id="treeView" hidden><h1>Perk tree</h1><p>One perk per slot, upgrades branch from it. Passives are unlimited.</p><div id="treeBody"></div><button id="btnTreeClose">Close</button></div>
@@ -106,7 +126,7 @@
   <div id="title">
     <h1>Gobz 2</h1>
     <p>Eat pips, level up, pick perks. You start with no weapon: run from enemies until a perk arms you.</p>
-    <p>Move: arrows / WASD or hold and drag. Perk abilities: Shoot Space / J, Dash Shift / K, Blast E / L. Tree: T.</p>
+    <p>Move: arrows / WASD, or the on-screen pad on touch. Perk abilities: Shoot Space / J, Dash Shift / K, Blast E / L (buttons on touch). Tree: T.</p>
     <div id="chars"></div>
     <p id="metaLine" style="font-size:.85rem;opacity:.8;max-width:34ch"></p>
     <button id="btnPlay">Play</button>
